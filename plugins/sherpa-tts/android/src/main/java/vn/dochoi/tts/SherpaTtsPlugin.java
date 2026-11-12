@@ -80,8 +80,27 @@ public class SherpaTtsPlugin extends Plugin {
 
     @PluginMethod
     public void setOptions(PluginCall call) {
-        Player.INSTANCE.setOptions(call.getFloat("rate"), call.getString("voice"), call.getInt("speaker"));
+        Player.INSTANCE.setOptions(call.getFloat("rate"), call.getString("voice"), call.getInt("speaker"), call.getFloat("volume"));
         call.resolve();
+    }
+
+    /**
+     * Nhạc nền: Sherpa.setAmbient({ type, volume, alone }). Mọi tham số đều tuỳ chọn.
+     * type: off | rain | ocean | wind | fire | night | white | pink | brown
+     * volume: 0..1, alone: true = vẫn phát khi tạm dừng đọc,
+     * preview: true = phát thử vài giây nếu đang dừng đọc (khi người dùng đang chỉnh).
+     */
+    @PluginMethod
+    public void setAmbient(PluginCall call) {
+        String type = call.getString("type");
+        if (type != null && !Ambient.INSTANCE.getTYPES().contains(type)) { call.reject("Không có nhạc nền " + type); return; }
+        Player.INSTANCE.setAmbient(type, call.getFloat("volume"), call.getBoolean("alone"), call.getBoolean("preview", false));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void getAmbient(PluginCall call) {
+        call.resolve(Player.INSTANCE.ambientObject());
     }
 
     @PluginMethod
@@ -129,6 +148,7 @@ public class SherpaTtsPlugin extends Plugin {
                 o.put("name", v.getName());
                 o.put("desc", v.getDesc());
                 o.put("installed", installed);
+                o.put("repairable", !installed && VoiceManager.INSTANCE.isRepairable(getContext(), v.getId()));
                 o.put("speakers", v.getSpeakers());
                 o.put("sizeMb", installed ? VoiceManager.INSTANCE.sizeMb(getContext(), v.getId()) : 0);
                 voices.put(o);
@@ -156,8 +176,9 @@ public class SherpaTtsPlugin extends Plugin {
                     return Unit.INSTANCE;
                 });
                 call.resolve();
-            } catch (Exception e) {
-                call.reject(e.getMessage() != null ? e.getMessage() : "Tải giọng thất bại");
+            } catch (Throwable e) {
+                // Throwable: bắt cả lỗi nạp thư viện native (UnsatisfiedLinkError), nếu không lời gọi sẽ treo mãi
+                call.reject(e.getMessage() != null ? e.getMessage() : "Tải giọng thất bại (" + e.getClass().getSimpleName() + ")");
             }
         });
     }

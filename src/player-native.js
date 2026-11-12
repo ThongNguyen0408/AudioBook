@@ -3,6 +3,7 @@
 // nên vẫn đọc tiếp khi tắt màn hình, kể cả khi phần giao diện (JavaScript) bị tạm dừng.
 
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import { applyDict } from './voice-dict.js';
 
 export const isNative = Capacitor.isNativePlatform();
 const Sherpa = registerPlugin('SherpaTts');
@@ -21,12 +22,22 @@ export class NativePlayer {
 
   get kind() { return 'native'; }
 
-  /** Gửi toàn bộ câu của cuốn sách sang Kotlin (một lần mỗi khi mở sách). */
+  /**
+   * Gửi toàn bộ câu của cuốn sách sang Kotlin (một lần mỗi khi mở sách).
+   * Câu gửi đi đã qua từ điển "Sửa cách đọc" (voice-dict.js); chữ hiển thị không đổi,
+   * số câu giữ nguyên nên vị trí (chương, câu) vẫn khớp.
+   */
   async load(bookId, meta, prepared) {
+    this.last = { bookId, meta, prepared };
     await Sherpa.loadBook({
       bookId, bookTitle: meta.title, author: meta.author || '',
-      chapters: prepared.map(p => ({ title: p.title, sentences: p.flat }))
+      chapters: prepared.map(p => ({ title: p.title, sentences: p.flat.map(applyDict) }))
     });
+  }
+  /** Từ điển đổi: gửi lại chữ của cuốn đang mở (Kotlin giữ nguyên vị trí đang đọc). */
+  reloadText() {
+    const l = this.last; if (!l) return;
+    this.load(l.bookId, l.meta, l.prepared).catch(() => {});
   }
   /** Vị trí Kotlin đã lưu (chính xác hơn khi app bị tắt lúc đang nghe nền). */
   async position(bookId) {
@@ -50,5 +61,10 @@ export class NativePlayer {
   useVoice(id, speaker = 0) { return Sherpa.setOptions({ voice: id, speaker }); }
   downloadVoice(id) { return Sherpa.downloadVoice({ id }); }
   deleteVoice(id) { return Sherpa.deleteVoice({ id }); }
-  preview(text) { return Sherpa.preview({ text }); }
+  preview(text) { return Sherpa.preview({ text: applyDict(text) }); }
+
+  /** Nhạc nền: { type, volume (0..1), alone, preview }. */
+  setAmbient(o) { return Sherpa.setAmbient(o).catch(() => {}); }
+  /** Âm lượng giọng đọc 0..1, độc lập với nhạc nền. */
+  setVoiceVolume(v) { return Sherpa.setOptions({ volume: v }).catch(() => {}); }
 }

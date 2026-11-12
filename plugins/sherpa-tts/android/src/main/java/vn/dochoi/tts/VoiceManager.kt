@@ -11,8 +11,12 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** Đường dẫn tới 3 thành phần của một giọng Piper. */
-data class VoicePaths(val model: String, val tokens: String, val dataDir: String)
+/**
+ * Đường dẫn tới 2 thành phần của một giọng Piper.
+ * (Thư mục espeak-ng-data trong gói giọng không còn được sherpa-onnx 2.x dùng tới;
+ * dữ liệu phát âm dùng chung nằm ở files/espeak-ng-data, xem Phonemizer.kt.)
+ */
+data class VoicePaths(val model: String, val tokens: String)
 
 data class VoiceInfo(
     val id: String,          // trùng tên gói trên GitHub của sherpa-onnx
@@ -55,10 +59,9 @@ object VoiceManager {
         val files = d.walkTopDown().toList()
         val onnx = files.firstOrNull { it.isFile && it.name.endsWith(".onnx") } ?: return null
         val tokens = files.firstOrNull { it.isFile && it.name == "tokens.txt" } ?: return null
-        val data = files.firstOrNull { it.isDirectory && it.name == "espeak-ng-data" } ?: return null
-        // espeak-ng-data thiếu "phontab" nghĩa là gói giải nén chưa đủ
-        if (!File(data, "phontab").isFile) return null
-        return VoicePaths(onnx.absolutePath, tokens.absolutePath, data.absolutePath)
+        // Tệp mô hình quá nhỏ nghĩa là giải nén chưa xong
+        if (onnx.length() < 1_000_000) return null
+        return VoicePaths(onnx.absolutePath, tokens.absolutePath)
     }
 
     private const val OK_MARK = ".ok"
@@ -67,6 +70,9 @@ object VoiceManager {
     fun isInstalled(ctx: Context, id: String) =
         File(File(root(ctx), id), OK_MARK).isFile && paths(ctx, id) != null
 
+    /** Đã có đủ tệp nhưng chưa qua bước đọc thử (ví dụ cài bằng bản app cũ bị lỗi): sửa được mà không cần tải lại. */
+    fun isRepairable(ctx: Context, id: String) = !isInstalled(ctx, id) && paths(ctx, id) != null
+
     fun sizeMb(ctx: Context, id: String): Int {
         val bytes = File(root(ctx), id).walkTopDown().filter { it.isFile }.sumOf { it.length() }
         return (bytes / 1_048_576).toInt()
@@ -74,9 +80,38 @@ object VoiceManager {
 
     fun delete(ctx: Context, id: String) { File(root(ctx), id).deleteRecursively() }
 
-    /** Tải và giải nén một giọng. Chạy ở luồng nền. progress(đã tải, tổng) tính bằng byte. */
+    /** Nạp thử giọng; được thì đánh dấu .ok và dọn bản espeak-ng-data thừa trong thư mục giọng. */
+    private fun verify(ctx: Context, id: String, p: VoicePaths) {
+        SherpaEngine.selfTest(ctx, p)
+        val dir = File(root(ctx), id)
+        File(dir, "espeak-ng-data").deleteRecursively() // đã có bản dùng chung, bỏ bản này cho nhẹ máy (~19 MB)
+        File(dir, OK_MARK).writeText(System.currentTimeMillis().toString())
+    }
+
+    /**
+     * Tải và giải nén một giọng. Chạy ở luồng nền. progress(đã tải, tổng) tính bằng byte;
+     * progress(-1, -1) nghĩa là đang đọc thử giọng.
+     * Lỗi nào cũng được đổi thành IOException có câu giải thích (kể cả lỗi nạp thư viện native).
+     */
     fun download(ctx: Context, id: String, progress: (Long, Long) -> Unit) {
         find(id) ?: throw IOException("Không có giọng $id")
+        // Giọng đã có đủ tệp nhưng chưa đọc thử được (bản app cũ): thử sửa trước, khỏi tải lại
+        paths(ctx, id)?.let { p ->
+            if (!isInstalled(ctx, id)) {
+                progress(-1, -1)
+                try { verify(ctx, id, p); return } catch (_: Throwable) { /* tải lại từ đầu */ }
+            }
+        }
+        try {
+            downloadFresh(ctx, id, progress)
+        } catch (e: IOException) {
+            throw e
+        } catch (t: Throwable) {
+            throw IOException(t.message ?: t.javaClass.simpleName, t)
+        }
+    }
+
+    private fun downloadFresh(ctx: Context, id: String, progress: (Long, Long) -> Unit) {
         val root = root(ctx)
         val tmp = File(ctx.cacheDir, "$id.tar.bz2")
         val staging = File(root, ".staging-$id")
@@ -110,11 +145,14 @@ object VoiceManager {
             // 2) Giải nén .tar.bz2 vào thư mục tạm
             staging.deleteRecursively(); staging.mkdirs()
             val stagingPath = staging.canonicalPath + File.separator
+            // Đã có dữ liệu phát âm dùng chung thì khỏi giải nén espeak-ng-data (~400 tệp) của gói này
+            val skipEspeak = File(Phonemizer.dataDir(ctx), "phontab").isFile
             // true = đọc hết các khối bzip2 nối tiếp nhau. Gói của sherpa-onnx được nén nhiều khối;
             // nếu chỉ đọc khối đầu, mô hình sẽ thiếu tệp và tạo ra âm thanh rỗng.
             TarArchiveInputStream(BZip2CompressorInputStream(BufferedInputStream(FileInputStream(tmp)), true)).use { tar ->
                 while (true) {
                     val e = tar.nextEntry ?: break
+                    if (skipEspeak && e.name.contains("espeak-ng-data")) continue
                     val out = File(staging, e.name)
                     // Chặn tệp nén độc hại ghi ra ngoài thư mục
                     if (!out.canonicalPath.startsWith(stagingPath)) continue
@@ -134,8 +172,11 @@ object VoiceManager {
 
             // 4) Nạp thử mô hình và đọc thử một câu ngắn
             progress(-1, -1) // báo cho giao diện: đang kiểm tra giọng
-            SherpaEngine.selfTest(p)
-            File(dest, OK_MARK).writeText(System.currentTimeMillis().toString())
+            try {
+                verify(ctx, id, p)
+            } catch (t: Throwable) {
+                throw IOException("Giọng tải về chưa đọc thử được. ${t.message ?: t.javaClass.simpleName}", t)
+            }
         } finally {
             tmp.delete()
             staging.deleteRecursively()

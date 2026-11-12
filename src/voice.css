@@ -1,0 +1,27 @@
+/* [Vùng: GIỌNG ĐỌC] Nhạc nền, âm lượng giọng, sửa cách đọc, lỗi giọng AI. Dùng biến màu của styles.css. */
+
+/* Nhạc nền: lưới nút chọn */
+.amb-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.amb-grid button{border:1px solid var(--line);background:var(--surface);border-radius:9px;padding:8px 4px;font-size:13px;font-weight:500;transition:background .15s,border-color .15s,color .15s}
+.amb-grid button:hover{border-color:var(--muted)}
+.amb-grid button[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:600}
+.amb-more{display:grid;gap:8px;padding:6px 0 2px}
+#ambField > label,#ambField .amb-more > label:not(.toggle){margin-top:4px}
+
+/* Lỗi chi tiết của giọng AI (giữ lại để đọc được) */
+.vitem .verr{margin:0;font-size:12.5px;line-height:1.45;color:var(--danger);overflow-wrap:anywhere}
+
+/* Sửa cách đọc */
+.vd-count{color:var(--muted);font-weight:500}
+.vd-form{display:grid;grid-template-columns:1fr 1fr auto;gap:6px;align-items:center}
+.vd-form input{min-width:0}
+@media (max-width:380px){.vd-form{grid-template-columns:1fr}.vd-form .btn{justify-self:start}}
+.vd-list{list-style:none;margin:0;padding:0;max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.vd-list li{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1.4fr) auto;align-items:center;gap:8px;padding:2px 2px 2px 10px;border-bottom:1px solid var(--line);font-size:13.5px}
+.vd-list li:last-child{border-bottom:0}
+.vd-list .vd-from{font-weight:600;overflow-wrap:anywhere}
+.vd-list .vd-arrow{color:var(--muted)}
+.vd-list .vd-to{color:var(--muted);overflow-wrap:anywhere}
+.vd-list .vd-rm{width:34px;height:34px}
+.vd-list .vd-rm .ic{width:16px;height:16px}
+.vd-list .vd-empty{display:block;padding:10px;color:var(--muted)}
