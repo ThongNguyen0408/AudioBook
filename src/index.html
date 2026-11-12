@@ -30,46 +30,138 @@
   <symbol id="i-search" viewBox="0 0 24 24"><path d="M10.5 3a7.5 7.5 0 0 1 5.9 12.1l4.8 4.8-1.4 1.4-4.8-4.8A7.5 7.5 0 1 1 10.5 3zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M9.5 16.2 5.3 12l-1.4 1.4 5.6 5.6L20.1 8.4 18.7 7z"/></symbol>
   <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 10h2v4H3zm4-3h2v10H7zm4-4h2v18h-2zm4 4h2v10h-2zm4 3h2v4h-2z"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 10.4 12 4l8 6.4V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-books" viewBox="0 0 24 24"><rect x="4" y="4" width="4" height="16" rx="1"/><rect x="10" y="4" width="4" height="16" rx="1"/><path d="m15.8 5.5 2.9-.8 3.3 14.4-2.9.8z"/></symbol>
+  <symbol id="i-wave-st" viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10.5v3"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.7v.1"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.8 20c1.1-3.7 3.9-5.6 7.2-5.6s6.1 1.9 7.2 5.6"/></symbol>
+  <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 21c-3.8 0-6.3-2.6-6.3-6 0-3.3 2.3-5 3.5-7.5.5 1.6 1.3 2.6 2.4 3.1.2-3 1.3-5.5 3.4-7.6.3 3 3.3 5.5 3.3 10 0 4.8-2.5 8-6.3 8z"/></symbol>
+  <symbol id="i-note" viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M9 3.5v17M12.5 8H16M12.5 11.5H16"/></symbol>
+  <symbol id="i-headphones" viewBox="0 0 24 24"><path d="M4 15.5V12a8 8 0 0 1 16 0v3.5"/><rect x="3.5" y="14" width="4.5" height="6.5" rx="1.6"/><rect x="16" y="14" width="4.5" height="6.5" rx="1.6"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.8v2M12 19.2v2M2.8 12h2M19.2 12h2M5.5 5.5l1.4 1.4M17.1 17.1l1.4 1.4M5.5 18.5l1.4-1.4M17.1 6.9l1.4-1.4"/></symbol>
+  <symbol id="i-moon-st" viewBox="0 0 24 24"><path d="M19.5 14.6A8 8 0 1 1 9.4 4.5a6.4 6.4 0 0 0 10.1 10.1z"/></symbol>
+  <symbol id="i-dl" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4.5h-4.5"/></symbol>
+  <symbol id="i-book-open" viewBox="0 0 24 24"><path d="M3 5.5c3-1 6-.8 9 1.2 3-2 6-2.2 9-1.2V19c-3-1-6-.8-9 1.2-3-2-6-2.2-9-1.2zM12 6.7v13.5"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="18.5" cy="12" r="1.9"/></symbol>
 </svg>
 
 <div id="app">
-  <!-- LIBRARY -->
+  <!-- KHUNG CHÍNH: Trang chủ / Thư viện / Phòng thu / Kho sách + thanh điều hướng dưới -->
   <section id="libView">
-    <div class="lib-wrap">
-      <header class="lib-head">
-        <div class="brand">
-          <div class="brand-mark"><svg class="ic" style="width:24px;height:24px"><use href="#i-wave"/></svg></div>
-          <div><h1>Đọc Hộ</h1><p>Biến sách của bạn thành sách nói.</p></div>
-        </div>
-        <div class="lib-actions">
-          <label class="btn primary" for="fileIn"><svg class="ic"><use href="#i-plus"/></svg>Thêm sách</label>
-          <input id="fileIn" class="sr" type="file" multiple accept=".epub,.pdf,.docx,.txt,.md,.markdown,application/epub+zip,application/pdf,text/plain">
-          <button class="btn" id="pasteBtn" type="button"><svg class="ic"><use href="#i-paste"/></svg>Dán văn bản</button>
-        </div>
-      </header>
-      <div id="continueSlot"></div>
-      <section>
-        <div class="shelf-head"><h2>Tủ sách</h2><span id="shelfCount"></span></div>
-        <div class="shelf-tools">
-          <label class="search" for="searchIn"><svg class="ic"><use href="#i-search"/></svg>
-            <input id="searchIn" type="search" placeholder="Tìm theo tên sách hoặc tác giả" autocomplete="off"></label>
-          <div class="filters" id="filters" role="tablist" aria-label="Lọc sách">
-            <button type="button" data-f="all" aria-pressed="true">Tất cả</button>
-            <button type="button" data-f="reading" aria-pressed="false">Đang nghe</button>
-            <button type="button" data-f="new" aria-pressed="false">Chưa nghe</button>
-            <button type="button" data-f="done" aria-pressed="false">Đã xong</button>
+    <main class="pages">
+      <!-- Trang chủ -->
+      <section class="page" id="pgHome" data-page="home">
+        <header class="top">
+          <div class="brand"><h1>Đọc Hộ</h1>
+            <button class="info-btn" id="aboutBtn" type="button" aria-label="Giới thiệu"><svg class="ic st"><use href="#i-info"/></svg></button></div>
+          <div class="top-r">
+            <div class="theme-pill" id="themePill" role="group" aria-label="Giao diện">
+              <button type="button" data-t="dark" aria-label="Giao diện tối"><svg class="ic st"><use href="#i-moon-st"/></svg></button>
+              <button type="button" data-t="light" aria-label="Giao diện sáng"><svg class="ic st"><use href="#i-sun"/></svg></button>
+            </div>
+            <button class="round-btn" id="profileBtn" type="button" aria-label="Giọng đọc và cài đặt"><svg class="ic st"><use href="#i-user"/></svg></button>
           </div>
+        </header>
+        <div class="chips" id="homeChips">
+          <button class="pchip" id="statChip" type="button" hidden><svg class="ic st"><use href="#i-flame"/></svg><b id="statStreak"></b><span id="statMin"></span></button>
+          <button class="pchip" id="noteChip" type="button" hidden><svg class="ic st"><use href="#i-note"/></svg>Sổ tay</button>
+          <button class="pchip" type="button" data-go="lib"><svg class="ic st"><use href="#i-headphones"/></svg>Sách nói</button>
+        </div>
+        <section class="sec" id="secReading">
+          <div class="sec-h"><h2>Đang đọc</h2></div>
+          <div class="hscroll" id="readingRow"></div>
+        </section>
+        <section class="sec" id="secPicks" hidden>
+          <div class="sec-h"><h2>Đề cử</h2></div>
+          <div class="hscroll" id="picksRow"></div>
+        </section>
+        <section class="sec" id="secStore">
+          <div class="sec-h"><button type="button" class="sec-link" data-go="catalog"><h2>Kho sách</h2><svg class="ic st"><use href="#i-chev"/></svg></button></div>
+          <div class="hscroll" id="storeRow"></div>
+        </section>
+        <section class="sec" id="secRecent">
+          <div class="sec-h"><button type="button" class="sec-link" data-go="lib" data-sort="added"><h2>Mới thêm gần đây</h2><svg class="ic st"><use href="#i-chev"/></svg></button></div>
+          <div class="grid" id="recentGrid"></div>
+        </section>
+      </section>
+
+      <!-- Thư viện -->
+      <section class="page" id="pgLib" data-page="lib" hidden>
+        <header class="page-head"><h1>Thư viện</h1><span id="shelfCount"></span>
           <label class="sr" for="sortSel">Sắp xếp</label>
           <select id="sortSel" class="sort">
             <option value="recent">Mở gần đây</option>
             <option value="added">Mới thêm</option>
             <option value="title">Tên A–Z</option>
-          </select>
+          </select></header>
+        <div class="lib-actions">
+          <label class="btn primary" for="fileIn"><svg class="ic"><use href="#i-plus"/></svg>Thêm sách</label>
+          <input id="fileIn" class="sr" type="file" multiple accept=".epub,.pdf,.docx,.txt,.md,.markdown,application/epub+zip,application/pdf,text/plain">
+          <button class="btn" id="pasteBtn" type="button"><svg class="ic"><use href="#i-paste"/></svg>Dán văn bản</button>
+        </div>
+        <div class="shelf-tools">
+          <label class="search" for="searchIn"><svg class="ic"><use href="#i-search"/></svg>
+            <input id="searchIn" type="search" placeholder="Tìm theo tên sách hoặc tác giả" autocomplete="off"></label>
+          <div class="tool-row">
+            <div class="filters" id="filters" role="tablist" aria-label="Lọc sách">
+              <button type="button" data-f="all" aria-pressed="true">Tất cả</button>
+              <button type="button" data-f="reading" aria-pressed="false">Đang nghe</button>
+              <button type="button" data-f="new" aria-pressed="false">Chưa nghe</button>
+              <button type="button" data-f="done" aria-pressed="false">Đã xong</button>
+            </div>
+          </div>
         </div>
         <div id="grid" class="grid"></div>
       </section>
-      <div id="voiceNote" class="voice-note"></div>
-    </div>
+
+      <!-- Phòng thu: dán/gõ chữ rồi nghe ngay -->
+      <section class="page" id="pgStudio" data-page="studio" hidden>
+        <header class="page-head"><h1>Phòng thu</h1></header>
+        <p class="lead">Dán hoặc gõ một đoạn chữ, Đọc Hộ đọc ngay bằng giọng bạn đang chọn.</p>
+        <form class="studio" id="studioForm" autocomplete="off">
+          <label class="sr" for="stTitle">Tên bản đọc</label>
+          <input type="text" id="stTitle" placeholder="Tên (không bắt buộc)">
+          <label class="sr" for="stText">Nội dung</label>
+          <textarea id="stText" placeholder="Dán chữ vào đây. Dòng bắt đầu bằng “Chương 1”, “Chương 2”… sẽ tự tách thành mục."></textarea>
+          <div class="studio-foot">
+            <span id="stCount">Chưa có chữ</span>
+            <div class="studio-btns">
+              <button class="btn" type="button" id="stPaste"><svg class="ic"><use href="#i-paste"/></svg>Dán</button>
+              <button class="btn primary" type="submit"><svg class="ic"><use href="#i-play"/></svg>Nghe ngay</button>
+            </div>
+          </div>
+        </form>
+        <div class="voice-card">
+          <div id="voiceNote" class="voice-note"></div>
+          <button class="btn" type="button" id="stVoice"><svg class="ic st"><use href="#i-wave-st"/></svg>Đổi giọng</button>
+        </div>
+        <section class="sec" id="secStudioList" hidden>
+          <div class="sec-h"><h2>Đã tạo ở phòng thu</h2></div>
+          <div class="rows" id="studioList"></div>
+        </section>
+      </section>
+
+      <!-- Kho sách (mở từ "Kho sách ›") -->
+      <section class="page" id="pgCatalog" data-page="catalog" hidden>
+        <header class="page-head">
+          <button class="iconbtn" type="button" data-go="home" aria-label="Về trang chủ"><svg class="ic"><use href="#i-left"/></svg></button>
+          <h1>Kho sách</h1><span id="catCount"></span>
+        </header>
+        <div class="cat-list" id="catList"></div>
+      </section>
+    </main>
+
+    <nav class="tabbar" aria-label="Điều hướng">
+      <div class="navpill">
+        <button type="button" data-go="home" aria-current="page"><svg class="ic st"><use href="#i-home"/></svg><span>Trang chủ</span></button>
+        <button type="button" data-go="lib"><svg class="ic st"><use href="#i-books"/></svg><span>Thư viện</span></button>
+        <button type="button" data-go="studio"><svg class="ic st"><use href="#i-wave-st"/></svg><span>Phòng thu</span></button>
+      </div>
+      <button class="mini" id="miniBtn" type="button" hidden aria-label="Mở sách đang nghe"><span class="mini-ring"><span class="mini-cover" id="miniCover"></span></span><span class="mini-state" id="miniState"></span></button>
+    </nav>
   </section>
 
   <!-- READER -->
@@ -174,6 +266,9 @@
     <footer><button class="btn ghost" type="button" data-close>Huỷ</button><button class="btn primary" type="submit">Thêm vào tủ sách</button></footer>
   </form>
 </div>
+
+<!-- Bảng hành động trượt từ dưới lên (menu •••, giới thiệu) -->
+<div class="sheet" id="sheet" hidden role="dialog" aria-modal="true"></div>
 
 <div class="dropzone" id="dropzone" hidden><div>Thả tệp để thêm vào tủ sách</div></div>
 <div class="status" id="status" hidden><span class="spin"></span><span id="statusTxt"></span></div>

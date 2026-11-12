@@ -25,14 +25,21 @@ function applyReaderStyle() {
 /* ================= Mở / đóng sách ================= */
 async function openBook(id, autoplay = false) {
   const player = app.player;
+  // Cuốn đang nạp sẵn (đang phát nền hoặc vừa thu nhỏ): chỉ cần hiện lại trình đọc
+  if (R.meta && R.meta.id === id && R.prep.length) {
+    showReader();
+    if (R.sents[R.idx]) ensureVisible(R.sents[R.idx], true);
+    if (autoplay && !R.playing) play();
+    return;
+  }
+  if (R.playing) player.pause(); // đổi sang cuốn khác: dừng cuốn đang phát
   const meta = await store.get('meta', id), content = await store.get('content', id);
   if (!meta || !content) { toast('Không mở được cuốn này.', true); return; }
   R.meta = meta; R.content = content;
   R.prep = content.chapters.map(prepareChapter);
   meta.lastOpened = Date.now(); store.put('meta', meta);
-  $('#libView').hidden = true; $('#readView').hidden = false; document.body.classList.add('reading');
   $('#rBook').textContent = meta.title;
-  syncStatusBar();
+  showReader();
 
   showStatus('Đang chuẩn bị sách…');
   try { await player.load(meta.id, meta, R.prep); } catch (e) { toast('Không gửi được sách sang bộ đọc: ' + e.message, true); }
@@ -54,9 +61,15 @@ async function openBook(id, autoplay = false) {
   else if (!LS.get('tipShown', false)) { toast('Chạm vào câu bất kỳ để nghe từ chỗ đó'); LS.set('tipShown', true); }
 }
 
+function showReader() {
+  closePanels();
+  $('#libView').hidden = true; $('#readView').hidden = false; document.body.classList.add('reading');
+  syncStatusBar();
+}
+
+/** Thu nhỏ trình đọc về trang chính. Sách vẫn nạp sẵn và tiếp tục phát (nút nghe nhanh ở thanh dưới mở lại). */
 function closeBook() {
-  if (R.playing) app.player.pause();
-  R.meta = null; R.content = null; R.prep = [];
+  closePanels();
   $('#readView').hidden = true; $('#libView').hidden = false; document.body.classList.remove('reading');
   app.renderLibrary(); syncStatusBar();
 }
@@ -102,7 +115,7 @@ function mark(i, forceScroll = false) {
   $('#remainLbl').textContent = `còn ~${Math.max(1, Math.round(remain / (14 * settings.rate) / 60))} phút phần này`;
   app.updateBmUI?.();
   app.onSentence?.(R.ch, i); // móc cho thống kê, ghi chú… (vùng TÍNH NĂNG SÁCH)
-  clearTimeout(saveT); saveT = setTimeout(() => store.put('meta', m), 500);
+  clearTimeout(saveT); saveT = setTimeout(() => { store.put('meta', m); app.renderMini?.(); }, 500);
 }
 function ensureVisible(el, instant) {
   const sc = $('#scroller'); const r = el.getBoundingClientRect(), s = sc.getBoundingClientRect();
@@ -141,6 +154,7 @@ function setPlayIcon() {
   const b = $('#playBtn');
   b.innerHTML = `<svg class="ic"><use href="#i-${R.playing ? 'pause' : 'play'}"/></svg>`;
   b.setAttribute('aria-label', R.playing ? 'Tạm dừng' : 'Phát');
+  app.renderMini?.();
 }
 
 /* ================= Thanh trạng thái Android ================= */
@@ -186,7 +200,7 @@ function openPanel(id) {
   if (id === '#setDrawer') { syncSettingsUI(); app.renderVoices?.(); }
 }
 function closePanels() {
-  for (const el of document.querySelectorAll('.drawer, .modal')) el.hidden = true;
+  for (const el of document.querySelectorAll('.drawer, .modal, .sheet')) el.hidden = true;
   $('#scrim').hidden = true;
 }
 const anyPanelOpen = () => !$('#scrim').hidden;
@@ -279,6 +293,7 @@ export function init() {
     App.addListener('backButton', () => {
       if (anyPanelOpen()) closePanels();
       else if (!$('#readView').hidden) closeBook();
+      else if (app.pageBack?.()) return;
       else App.minimizeApp();
     });
     // Quay lại app sau khi nghe nền: đồng bộ vị trí từ bộ phát
