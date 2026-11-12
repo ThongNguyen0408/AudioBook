@@ -55,11 +55,17 @@ object VoiceManager {
         val files = d.walkTopDown().toList()
         val onnx = files.firstOrNull { it.isFile && it.name.endsWith(".onnx") } ?: return null
         val tokens = files.firstOrNull { it.isFile && it.name == "tokens.txt" } ?: return null
-        val data = files.firstOrNull { it.isDirectory && it.name == "espeak-ng-data" }
-        return VoicePaths(onnx.absolutePath, tokens.absolutePath, data?.absolutePath ?: "")
+        val data = files.firstOrNull { it.isDirectory && it.name == "espeak-ng-data" } ?: return null
+        // espeak-ng-data thiếu "phontab" nghĩa là gói giải nén chưa đủ
+        if (!File(data, "phontab").isFile) return null
+        return VoicePaths(onnx.absolutePath, tokens.absolutePath, data.absolutePath)
     }
 
-    fun isInstalled(ctx: Context, id: String) = paths(ctx, id) != null
+    private const val OK_MARK = ".ok"
+
+    /** Giọng chỉ được coi là đã cài khi đủ tệp VÀ đã nạp thử thành công (có tệp đánh dấu .ok). */
+    fun isInstalled(ctx: Context, id: String) =
+        File(File(root(ctx), id), OK_MARK).isFile && paths(ctx, id) != null
 
     fun sizeMb(ctx: Context, id: String): Int {
         val bytes = File(root(ctx), id).walkTopDown().filter { it.isFile }.sumOf { it.length() }
@@ -104,7 +110,9 @@ object VoiceManager {
             // 2) Giải nén .tar.bz2 vào thư mục tạm
             staging.deleteRecursively(); staging.mkdirs()
             val stagingPath = staging.canonicalPath + File.separator
-            TarArchiveInputStream(BZip2CompressorInputStream(BufferedInputStream(FileInputStream(tmp)))).use { tar ->
+            // true = đọc hết các khối bzip2 nối tiếp nhau. Gói của sherpa-onnx được nén nhiều khối;
+            // nếu chỉ đọc khối đầu, mô hình sẽ thiếu tệp và tạo ra âm thanh rỗng.
+            TarArchiveInputStream(BZip2CompressorInputStream(BufferedInputStream(FileInputStream(tmp)), true)).use { tar ->
                 while (true) {
                     val e = tar.nextEntry ?: break
                     val out = File(staging, e.name)
@@ -122,7 +130,12 @@ object VoiceManager {
             val dest = File(root, id)
             dest.deleteRecursively()
             if (!src.renameTo(dest)) throw IOException("Không lưu được giọng vào bộ nhớ")
-            if (paths(ctx, id) == null) throw IOException("Gói giọng tải về thiếu tệp cần thiết")
+            val p = paths(ctx, id) ?: throw IOException("Gói giọng tải về thiếu tệp cần thiết")
+
+            // 4) Nạp thử mô hình và đọc thử một câu ngắn
+            progress(-1, -1) // báo cho giao diện: đang kiểm tra giọng
+            SherpaEngine.selfTest(p)
+            File(dest, OK_MARK).writeText(System.currentTimeMillis().toString())
         } finally {
             tmp.delete()
             staging.deleteRecursively()

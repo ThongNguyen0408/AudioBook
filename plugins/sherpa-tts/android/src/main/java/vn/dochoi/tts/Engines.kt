@@ -116,7 +116,10 @@ class SherpaEngine(paths: VoicePaths, private val speaker: Int) : Engine {
     private var trackRate = 0
 
     // Nạp mô hình mất khoảng 1 giây, làm ở luồng nền
-    private val tts: Future<OfflineTts> = synthExec.submit(Callable {
+    private val tts: Future<OfflineTts> = synthExec.submit(Callable { create(paths) })
+
+    companion object {
+        fun create(paths: VoicePaths) =
         OfflineTts(
             config = OfflineTtsConfig(
                 model = OfflineTtsModelConfig(
@@ -130,7 +133,19 @@ class SherpaEngine(paths: VoicePaths, private val speaker: Int) : Engine {
                 )
             )
         )
-    })
+
+        /** Nạp mô hình, đọc thử một câu. Ném lỗi nếu giọng không dùng được. */
+        fun selfTest(paths: VoicePaths) {
+            val tts = create(paths)
+            try {
+                val a = tts.generate(text = "Xin chào", sid = 0, speed = 1f)
+                if (a.sampleRate <= 0 || a.samples.isEmpty())
+                    throw IllegalStateException("Giọng tải về không tạo được âm thanh. Hãy thử tải lại.")
+            } finally {
+                tts.release()
+            }
+        }
+    }
 
     private fun key(text: String, rate: Float) = "$rate|$text"
 
@@ -149,6 +164,10 @@ class SherpaEngine(paths: VoicePaths, private val speaker: Int) : Engine {
             try {
                 val audio = fut.get()
                 if (gen != activeGen) return@execute
+                if (audio.sampleRate <= 0 || audio.samples.isEmpty()) {
+                    onError("Giọng AI không tạo được âm thanh. Vào Cài đặt → Giọng đọc, xoá giọng này rồi tải lại.")
+                    return@execute
+                }
                 val t = ensureTrack(audio.sampleRate)
                 if (t.playState != AudioTrack.PLAYSTATE_PLAYING) t.play()
                 write(t, audio.samples, gen)

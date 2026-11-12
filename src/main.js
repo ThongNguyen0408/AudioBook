@@ -294,12 +294,13 @@ async function renderVoices() {
   }
 }
 function updateDownload(e) {
-  const pct = e.total > 0 ? Math.floor(e.received / e.total * 100) : 0;
+  const pct = e.total < 0 ? 100 : e.total > 0 ? Math.floor(e.received / e.total * 100) : 0;
   dlState[e.id] = { pct };
   const bar = document.querySelector(`.vitem[data-v="${e.id}"] .dl i`);
   const txt = document.querySelector(`.vitem[data-v="${e.id}"] .vbtns .hint`);
   if (bar) bar.style.width = pct + '%'; else if (!$('#setDrawer').hidden) renderVoices();
-  if (txt) txt.textContent = pct >= 100 ? 'Đang giải nén…' : `Đang tải… ${pct}% (${(e.received / 1048576).toFixed(0)} MB)`;
+  if (txt) txt.textContent = e.total < 0 ? 'Đang kiểm tra giọng…'
+    : pct >= 100 ? 'Đang giải nén…' : `Đang tải… ${pct}% (${(e.received / 1048576).toFixed(0)} MB)`;
 }
 async function onVoiceClick(e) {
   const dl = e.target.closest('[data-dl]'), use = e.target.closest('[data-use]'), rm = e.target.closest('[data-rm]');
