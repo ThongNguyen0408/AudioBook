@@ -1,0 +1,12 @@
+{
+  "name": "capacitor-sherpa-tts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Plugin Capacitor: đọc sách bằng giọng AI sherpa-onnx (Piper) hoặc giọng hệ thống Android, phát nền",
+  "main": "index.js",
+  "capacitor": {
+    "android": {
+      "src": "android"
+    }
+  }
+}

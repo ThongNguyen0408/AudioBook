@@ -1,0 +1,42 @@
+# Build APK tự động trên máy chủ của GitHub mỗi khi bạn đẩy code lên nhánh main.
+# Xem kết quả: tab "Actions" của repo → chọn lần chạy mới nhất → mục "Artifacts" → tải "doc-ho-apk".
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}   # cho phép bấm "Run workflow" bằng tay
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Cài thư viện JavaScript
+        run: npm install
+
+      - name: Chuẩn bị dự án Android (tải sherpa-onnx, build giao diện, tạo android/)
+        run: npm run android:setup
+
+      - name: Build APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: doc-ho-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk

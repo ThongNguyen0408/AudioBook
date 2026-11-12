@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Đọc Hộ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- Font tải qua mạng; khi không có mạng app tự dùng font của máy -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="5" width="4.2" height="14" rx="1.2"/><rect x="13.8" y="5" width="4.2" height="14" rx="1.2"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M17 6.2v11.6a.8.8 0 0 1-1.2.7L8 12.7a.8.8 0 0 1 0-1.4l7.8-5.8a.8.8 0 0 1 1.2.7zM6 5h2v14H6z"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M7 6.2v11.6a.8.8 0 0 0 1.2.7l7.8-5.8a.8.8 0 0 0 0-1.4L8.2 5.5A.8.8 0 0 0 7 6.2zM16 5h2v14h-2z"/></symbol>
+  <symbol id="i-back10" viewBox="0 0 24 24"><path d="M12 5V2L7 6l5 4V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/></symbol>
+  <symbol id="i-fwd10" viewBox="0 0 24 24"><path d="M12 5V2l5 4-5 4V7a6 6 0 1 0 6 6h2a8 8 0 1 1-8-8z"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="M15.4 5.4 14 4l-8 8 8 8 1.4-1.4L8.8 12z"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M4 6h2v2H4zm4 0h12v2H8zM4 11h2v2H4zm4 0h12v2H8zm-4 5h2v2H4zm4 0h12v2H8z"/></symbol>
+  <symbol id="i-tune" viewBox="0 0 24 24"><path d="M3 7h10v2H3zm14 0h4v2h-4zm-3-2h2v6h-2zM3 15h4v2H3zm8 0h10v2H11zm-3-2h2v6H8z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></symbol>
+  <symbol id="i-paste" viewBox="0 0 24 24"><path d="M9 3h6a1 1 0 0 1 1 1v1h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2V4a1 1 0 0 1 1-1zm1 2v2h4V5zM6 7v12h12V7h-2v2H8V7zm2 4h8v2H8zm0 4h6v2H8z"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4z"/></symbol>
+  <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 10h2v4H3zm4-3h2v10H7zm4-4h2v18h-2zm4 4h2v10h-2zm4 3h2v4h-2z"/></symbol>
+</svg>
+
+<div id="app">
+  <!-- LIBRARY -->
+  <section id="libView">
+    <div class="lib-wrap">
+      <header class="lib-head">
+        <div class="brand">
+          <div class="brand-mark"><svg class="ic" style="width:24px;height:24px"><use href="#i-wave"/></svg></div>
+          <div><h1>Đọc Hộ</h1><p>Biến sách của bạn thành sách nói, ngay trong trình duyệt.</p></div>
+        </div>
+        <div class="lib-actions">
+          <label class="btn primary" for="fileIn"><svg class="ic"><use href="#i-plus"/></svg>Thêm sách</label>
+          <input id="fileIn" class="sr" type="file" multiple accept=".epub,.pdf,.docx,.txt,.md,.markdown,application/epub+zip,application/pdf,text/plain">
+          <button class="btn" id="pasteBtn" type="button"><svg class="ic"><use href="#i-paste"/></svg>Dán văn bản</button>
+        </div>
+      </header>
+      <div id="continueSlot"></div>
+      <section>
+        <div class="shelf-head"><h2>Tủ sách</h2><span id="shelfCount"></span></div>
+        <div style="height:16px"></div>
+        <div id="grid" class="grid"></div>
+      </section>
+      <div id="voiceNote" class="voice-note"></div>
+    </div>
+  </section>
+
+  <!-- READER -->
+  <section id="readView" hidden>
+    <div class="r-top">
+      <button class="iconbtn" id="backBtn" type="button" aria-label="Về tủ sách"><svg class="ic"><use href="#i-left"/></svg></button>
+      <div class="r-titles"><b id="rBook"></b><span id="rChap"></span></div>
+      <button class="iconbtn" id="tocBtn" type="button" aria-label="Mục lục"><svg class="ic"><use href="#i-list"/></svg></button>
+      <button class="iconbtn" id="setBtn" type="button" aria-label="Cài đặt đọc"><svg class="ic"><use href="#i-tune"/></svg></button>
+    </div>
+    <div class="r-scroll" id="scroller">
+      <article class="r-text" id="text"></article>
+    </div>
+    <button class="follow" id="followBtn" type="button" hidden>Về chỗ đang đọc</button>
+    <div class="r-player">
+      <div class="seek-row">
+        <span id="posLbl">0/0</span>
+        <label class="sr" for="seek">Vị trí trong phần</label>
+        <input type="range" id="seek" min="0" max="0" value="0">
+        <span id="pctLbl">0%</span>
+      </div>
+      <div class="ctl-row">
+        <div class="ctl-left">
+          <button class="chip" id="rateChip" type="button" title="Tốc độ đọc">1×</button>
+          <button class="chip" id="sleepChip" type="button" title="Hẹn giờ tắt"><svg class="ic"><use href="#i-moon"/></svg><span>Hẹn giờ</span></button>
+        </div>
+        <div class="ctl-mid">
+          <button class="iconbtn" id="chPrev" type="button" aria-label="Phần trước"><svg class="ic"><use href="#i-prev"/></svg></button>
+          <button class="iconbtn" id="sPrev" type="button" aria-label="Câu trước"><svg class="ic"><use href="#i-back10"/></svg></button>
+          <button class="play" id="playBtn" type="button" aria-label="Phát"><svg class="ic"><use href="#i-play"/></svg></button>
+          <button class="iconbtn" id="sNext" type="button" aria-label="Câu sau"><svg class="ic"><use href="#i-fwd10"/></svg></button>
+          <button class="iconbtn" id="chNext" type="button" aria-label="Phần sau"><svg class="ic"><use href="#i-next"/></svg></button>
+        </div>
+        <div class="ctl-right" id="remainLbl"></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- TOC drawer -->
+<div class="scrim" id="scrim" hidden></div>
+<aside class="drawer" id="tocDrawer" hidden aria-label="Mục lục">
+  <header><h3>Mục lục</h3><button class="iconbtn" data-close type="button" aria-label="Đóng"><svg class="ic"><use href="#i-close"/></svg></button></header>
+  <div class="body"><ol class="toc" id="tocList"></ol></div>
+</aside>
+
+<!-- Settings drawer -->
+<aside class="drawer" id="setDrawer" hidden aria-label="Cài đặt">
+  <header><h3>Giọng đọc &amp; hiển thị</h3><button class="iconbtn" data-close type="button" aria-label="Đóng"><svg class="ic"><use href="#i-close"/></svg></button></header>
+  <div class="body">
+    <div class="field">
+      <span class="lbl">Giọng đọc</span>
+      <div id="voiceBox"></div>
+    </div>
+    <div class="field">
+      <label for="rateIn">Tốc độ <output id="rateOut">1×</output></label>
+      <input type="range" id="rateIn" min="0.5" max="2.5" step="0.05">
+    </div>
+    <div class="field">
+      <span class="lbl">Nền trang</span>
+      <div class="seg" id="rtSeg">
+        <button type="button" data-v="auto">Theo máy</button><button type="button" data-v="light">Sáng</button><button type="button" data-v="paper">Giấy</button><button type="button" data-v="night">Đêm</button>
+      </div>
+    </div>
+    <div class="field">
+      <span class="lbl">Kiểu chữ</span>
+      <div class="seg two" id="faceSeg"><button type="button" data-v="serif">Có chân</button><button type="button" data-v="sans">Không chân</button></div>
+    </div>
+    <div class="field">
+      <label for="fsIn">Cỡ chữ <output id="fsOut">20</output></label>
+      <input type="range" id="fsIn" min="14" max="32" step="1">
+    </div>
+    <div class="field">
+      <label for="lhIn">Giãn dòng <output id="lhOut">1.75</output></label>
+      <input type="range" id="lhIn" min="1.4" max="2.3" step="0.05">
+    </div>
+    <div class="field" id="wakeField">
+      <label class="toggle" for="wakeIn">Giữ màn hình sáng khi đang nghe <input type="checkbox" id="wakeIn"></label>
+      <p class="hint">Trên điện thoại, trình duyệt thường dừng đọc khi tắt màn hình. Bật mục này để nghe liền mạch.</p>
+    </div>
+  </div>
+</aside>
+
+<!-- Paste modal -->
+<div class="modal" id="pasteModal" hidden role="dialog" aria-labelledby="pasteH">
+  <header><h3 id="pasteH">Dán văn bản để nghe</h3><button class="iconbtn" data-close type="button" aria-label="Đóng"><svg class="ic"><use href="#i-close"/></svg></button></header>
+  <form id="pasteForm">
+    <div class="body">
+      <div class="field"><label for="pasteTitle">Tên</label><input type="text" id="pasteTitle" placeholder="Ví dụ: Bài báo sáng nay"></div>
+      <div class="field"><label for="pasteText">Nội dung</label><textarea id="pasteText" placeholder="Dán chữ vào đây. Dòng bắt đầu bằng “Chương 1”, “Chương 2”… sẽ tự tách thành mục."></textarea></div>
+    </div>
+    <footer><button class="btn ghost" type="button" data-close>Huỷ</button><button class="btn primary" type="submit">Thêm vào tủ sách</button></footer>
+  </form>
+</div>
+
+<div class="dropzone" id="dropzone" hidden><div>Thả tệp để thêm vào tủ sách</div></div>
+<div class="status" id="status" hidden><span class="spin"></span><span id="statusTxt"></span></div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="app.js"></script>
+</body>
+</html>

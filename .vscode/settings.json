@@ -1,0 +1,8 @@
+{
+  "files.exclude": {
+    "**/node_modules": true,
+    "www": true
+  },
+  "editor.tabSize": 2,
+  "[kotlin]": { "editor.tabSize": 4 }
+}

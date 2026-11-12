@@ -1,0 +1,54 @@
+// Bộ phát chạy trên Android: chuyển mọi việc sang plugin Kotlin "SherpaTts"
+// (thư mục plugins/sherpa-tts). Phần Kotlin tự đọc hết chương này sang chương khác,
+// nên vẫn đọc tiếp khi tắt màn hình, kể cả khi phần giao diện (JavaScript) bị tạm dừng.
+
+import { Capacitor, registerPlugin } from '@capacitor/core';
+
+export const isNative = Capacitor.isNativePlatform();
+const Sherpa = registerPlugin('SherpaTts');
+
+export class NativePlayer {
+  constructor(h) {
+    this.h = h;
+    Sherpa.addListener('progress', e => h.onProgress(e.ch, e.idx, e.bookId));
+    Sherpa.addListener('state', e => h.onState(e.playing));
+    Sherpa.addListener('ended', () => h.onEnded());
+    Sherpa.addListener('sleep', () => h.onSleep());
+    Sherpa.addListener('error', e => h.onError(e.message));
+    Sherpa.addListener('downloadProgress', e => h.onDownload?.(e));
+    this.askedPermission = false;
+  }
+
+  get kind() { return 'native'; }
+
+  /** Gửi toàn bộ câu của cuốn sách sang Kotlin (một lần mỗi khi mở sách). */
+  async load(bookId, meta, prepared) {
+    await Sherpa.loadBook({
+      bookId, bookTitle: meta.title, author: meta.author || '',
+      chapters: prepared.map(p => ({ title: p.title, sentences: p.flat }))
+    });
+  }
+  /** Vị trí Kotlin đã lưu (chính xác hơn khi app bị tắt lúc đang nghe nền). */
+  async position(bookId) {
+    try { const r = await Sherpa.getPosition({ bookId }); return r.found ? r : null; } catch { return null; }
+  }
+  async getState() { try { return await Sherpa.getState(); } catch { return null; } }
+
+  async play(ch, idx) {
+    if (!this.askedPermission) {
+      this.askedPermission = true;
+      // Android 13+ cần quyền thông báo để hiện nút điều khiển trên thanh thông báo
+      try { await Sherpa.requestPermissions({ permissions: ['notifications'] }); } catch {}
+    }
+    await Sherpa.play({ ch, idx });
+  }
+  pause() { Sherpa.pause(); }
+  setRate(rate) { Sherpa.setOptions({ rate }); }
+  setSleep(minutes, endOfChapter) { Sherpa.setSleep({ minutes: minutes || 0, endOfChapter: !!endOfChapter }); }
+
+  listVoices() { return Sherpa.listVoices(); }
+  useVoice(id, speaker = 0) { return Sherpa.setOptions({ voice: id, speaker }); }
+  downloadVoice(id) { return Sherpa.downloadVoice({ id }); }
+  deleteVoice(id) { return Sherpa.deleteVoice({ id }); }
+  preview(text) { return Sherpa.preview({ text }); }
+}
