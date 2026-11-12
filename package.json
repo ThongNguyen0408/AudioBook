@@ -7,7 +7,7 @@
   "scripts": {
     "build": "node build.mjs",
     "dev": "node build.mjs --serve",
-    "android:setup": "bash scripts/fetch-sherpa.sh && npm run build && node scripts/ensure-android.mjs && npx cap sync android && node scripts/patch-android.mjs",
+    "android:setup": "bash scripts/fetch-sherpa.sh && npm run build && node scripts/ensure-android.mjs && npx cap sync android && npx capacitor-assets generate --android && node scripts/patch-android.mjs",
     "android:apk": "npm run android:setup && cd android && ./gradlew :app:assembleDebug",
     "android:open": "npx cap open android"
   },
@@ -15,12 +15,14 @@
     "@capacitor/android": "^7.0.0",
     "@capacitor/app": "^7.0.0",
     "@capacitor/core": "^7.0.0",
+    "@capacitor/status-bar": "^7.0.0",
     "capacitor-sherpa-tts": "file:./plugins/sherpa-tts",
     "jszip": "3.10.1",
     "mammoth": "^1.8.0",
     "pdfjs-dist": "3.11.174"
   },
   "devDependencies": {
+    "@capacitor/assets": "^3.0.5",
     "@capacitor/cli": "^7.0.0",
     "esbuild": "^0.24.0"
   }

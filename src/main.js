@@ -4,6 +4,7 @@
 //   bấm phát → player.play(ch, idx) → bộ phát báo onProgress(ch, idx) → tô sáng câu đó
 
 import { App } from '@capacitor/app';
+import { StatusBar, Style } from '@capacitor/status-bar';
 import { $, toast, showStatus, hideStatus } from './ui.js';
 import { esc, clamp, norm, prepareChapter } from './text.js';
 import { store, LS } from './store.js';
@@ -56,6 +57,7 @@ function coverHTML(m) {
     (m.cover
       ? `<img src="${m.cover}" alt="">`
       : `<span class="ct">${esc(m.title)}</span>${m.author ? `<span class="ca">${esc(m.author)}</span>` : ''}<span class="cf">${esc(m.format)}</span>`) +
+    (m.lastOpened && bookPct(m) >= 99 ? '<span class="done-badge" title="Đã nghe xong"><svg class="ic"><use href="#i-check"/></svg></span>' : '') +
     '</button>';
 }
 function bookPct(m) {
@@ -63,25 +65,48 @@ function bookPct(m) {
   const done = m.chLen.slice(0, m.pos.ch).reduce((a, b) => a + b, 0) + (m.pos.frac || 0) * (m.chLen[m.pos.ch] || 0);
   return Math.round(done / tot * 100);
 }
+const lib = { q: '', f: LS.get('filter', 'all'), sort: LS.get('sort', 'recent') };
+const fold = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+const isDone = m => bookPct(m) >= 99;
+function shelfView(all) {
+  const q = fold(lib.q.trim());
+  let list = all.filter(m =>
+    (!q || fold(m.title).includes(q) || fold(m.author).includes(q)) &&
+    (lib.f === 'all' || (lib.f === 'new' && !m.lastOpened) || (lib.f === 'done' && isDone(m)) ||
+     (lib.f === 'reading' && m.lastOpened && !isDone(m))));
+  const by = {
+    recent: (a, b) => (b.lastOpened || b.added) - (a.lastOpened || a.added),
+    added: (a, b) => b.added - a.added,
+    title: (a, b) => a.title.localeCompare(b.title, 'vi')
+  }[lib.sort];
+  return list.sort(by);
+}
+
 async function renderLibrary() {
-  const books = (await store.all()).sort((a, b) => (b.lastOpened || b.added) - (a.lastOpened || a.added));
-  $('#shelfCount').textContent = books.length ? books.length + ' cuốn' : '';
+  const all = await store.all();
+  const books = shelfView(all);
+  $('#shelfCount').textContent = all.length ? all.length + ' cuốn' : '';
+  $('#searchIn').value = lib.q; $('#sortSel').value = lib.sort;
+  for (const b of $('#filters').children) b.setAttribute('aria-pressed', b.dataset.f === lib.f);
   const g = $('#grid');
-  if (!books.length) {
+  if (all.length && !books.length) {
+    g.style.display = 'block';
+    g.innerHTML = `<p class="no-match">Không có sách nào khớp${lib.q ? ` với “${esc(lib.q)}”` : ''}.</p>`;
+  } else if (!books.length) {
     g.style.display = 'block';
     g.innerHTML = '<div class="empty"><strong>Tủ sách trống</strong>Bấm “Thêm sách” để chọn tệp EPUB, PDF, DOCX hoặc TXT.</div>';
   } else {
     g.style.display = '';
-    g.innerHTML = books.map(m => {
+    g.innerHTML = books.map((m, i) => {
       const pct = bookPct(m);
-      return `<article class="book">${coverHTML(m)}
+      return `<article class="book" style="animation-delay:${Math.min(i, 12) * 25}ms">${coverHTML(m)}
         <div><h3 class="b-title">${esc(m.title)}</h3><p class="b-sub">${esc(m.author || m.format)} · ${m.chLen.length} phần</p></div>
         <div class="bar"><i style="width:${pct}%"></i></div>
         <div class="b-row"><span>${m.lastOpened ? pct + '%' : 'Chưa nghe'}</span><button class="del" type="button" data-del="${m.id}">Xoá</button></div>
       </article>`;
     }).join('');
   }
-  const last = books.find(b => b.lastOpened);
+  const last = [...all].sort((a, b) => (b.lastOpened || 0) - (a.lastOpened || 0)).find(b => b.lastOpened && !isDone(b));
   $('#continueSlot').innerHTML = last ? `<section class="continue">${coverHTML(last)}<div class="cont-body">
       <p class="eyebrow">Đang nghe</p><h2>${esc(last.title)}</h2>
       <p class="sub">${esc(last.chTitle || ('Phần ' + (last.pos.ch + 1)))} · đã nghe ${bookPct(last)}%</p>
@@ -128,6 +153,7 @@ async function openBook(id, autoplay = false) {
   meta.lastOpened = Date.now(); store.put('meta', meta);
   $('#libView').hidden = true; $('#readView').hidden = false; document.body.classList.add('reading');
   $('#rBook').textContent = meta.title;
+  syncStatusBar();
 
   showStatus('Đang chuẩn bị sách…');
   try { await player.load(meta.id, meta, R.prep); } catch (e) { toast('Không gửi được sách sang bộ đọc: ' + e.message, true); }
@@ -153,7 +179,7 @@ function closeBook() {
   if (R.playing) player.pause();
   R.meta = null; R.content = null; R.prep = [];
   $('#readView').hidden = true; $('#libView').hidden = false; document.body.classList.remove('reading');
-  renderLibrary();
+  renderLibrary(); syncStatusBar();
 }
 
 function renderChapter(ch, scrollTop = true) {
@@ -192,6 +218,7 @@ function mark(i, forceScroll = false) {
   m.chTitle = R.prep[R.ch].title;
   $('#pctLbl').textContent = bookPct(m) + '%';
   const remain = R.cum[R.cum.length - 1] - R.cum[i];
+  updateBmUI();
   $('#remainLbl').textContent = `còn ~${Math.max(1, Math.round(remain / (14 * settings.rate) / 60))} phút phần này`;
   clearTimeout(saveT); saveT = setTimeout(() => store.put('meta', m), 500);
 }
@@ -228,6 +255,55 @@ function setPlayIcon() {
   b.innerHTML = `<svg class="ic"><use href="#i-${R.playing ? 'pause' : 'play'}"/></svg>`;
   b.setAttribute('aria-label', R.playing ? 'Tạm dừng' : 'Phát');
 }
+
+/* ---- Dấu trang: lưu trong meta.bookmarks = [{ch, idx, text, at}] ---- */
+const bms = () => (R.meta.bookmarks ||= []);
+const bmAt = (ch, idx) => bms().findIndex(b => b.ch === ch && b.idx === idx);
+function updateBmUI() {
+  if (!R.meta) return;
+  const on = bmAt(R.ch, R.idx) >= 0;
+  const b = $('#bmBtn');
+  b.setAttribute('aria-pressed', on);
+  b.setAttribute('aria-label', on ? 'Bỏ đánh dấu câu này' : 'Đánh dấu câu này');
+  b.innerHTML = `<svg class="ic"><use href="#i-bookmark${on ? '-on' : ''}"/></svg>`;
+  for (const el of R.sents) el.classList.remove('bm');
+  for (const m of bms()) if (m.ch === R.ch) R.sents[m.idx]?.classList.add('bm');
+}
+function toggleBookmark() {
+  const i = bmAt(R.ch, R.idx);
+  if (i >= 0) { bms().splice(i, 1); toast('Đã bỏ dấu trang'); }
+  else {
+    bms().push({ ch: R.ch, idx: R.idx, text: R.prep[R.ch].flat[R.idx] || '', at: Date.now() });
+    bms().sort((a, b) => a.ch - b.ch || a.idx - b.idx);
+    toast('Đã thêm dấu trang');
+  }
+  store.put('meta', R.meta); updateBmUI();
+}
+function renderBookmarks() {
+  const list = bms();
+  $('#bmCount').textContent = list.length ? `(${list.length})` : '';
+  $('#bmList').innerHTML = list.length ? list.map((b, i) => `<li class="bm-item">
+      <button class="go" type="button" data-bm="${i}"><small>${esc(R.prep[b.ch]?.title || 'Phần ' + (b.ch + 1))} · ${new Date(b.at).toLocaleDateString('vi-VN')}</small><q>${esc(b.text)}</q></button>
+      <button class="iconbtn" type="button" data-bmdel="${i}" aria-label="Xoá dấu trang"><svg class="ic"><use href="#i-close"/></svg></button></li>`).join('')
+    : '<li class="bm-empty">Chưa có dấu trang nào. Khi nghe tới câu muốn nhớ, bấm biểu tượng dấu trang ở góc trên.</li>';
+}
+function showTab(bm) {
+  $('#tabToc').setAttribute('aria-selected', !bm); $('#tabBm').setAttribute('aria-selected', bm);
+  $('#tocList').hidden = bm; $('#bmList').hidden = !bm;
+}
+
+/* ---- Màu thanh trạng thái Android theo nền đang hiển thị ---- */
+function syncStatusBar() {
+  if (!isNative) return;
+  const el = $('#readView').hidden ? document.body : $('#readView');
+  const bg = getComputedStyle(el).backgroundColor;
+  const [r, g, b] = (bg.match(/\d+/g) || [255, 255, 255]).map(Number);
+  const dark = (r * 299 + g * 587 + b * 114) / 1000 < 140;
+  StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light }).catch(() => {});
+  const hex = '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('');
+  StatusBar.setBackgroundColor({ color: hex }).catch(() => {});
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => syncStatusBar());
 
 /* ---- Hẹn giờ: bộ phát tự dừng, giao diện chỉ hiển thị đếm ngược ---- */
 const SLEEP_STEPS = [null, 15, 30, 45, 60, 'chapter'];
@@ -327,7 +403,8 @@ function openPanel(id) {
   closePanels(); $('#scrim').hidden = false; $(id).hidden = false;
   if (id === '#tocDrawer') {
     $('#tocList').innerHTML = R.prep.map((c, i) =>
-      `<li><button type="button" data-ch="${i}" class="${i === R.ch ? 'cur' : ''}"><span>${i + 1}</span><span>${esc(c.title)}</span></button></li>`).join('');
+      `<li><button type="button" data-ch="${i}" class="${i === R.ch ? 'cur' : i < R.ch ? 'done' : ''}"><span>${i < R.ch ? '✓' : i + 1}</span><span>${esc(c.title)}</span></button></li>`).join('');
+    renderBookmarks(); showTab(false);
     $('#tocList .cur')?.scrollIntoView({ block: 'center' });
   }
   if (id === '#setDrawer') { syncSettingsUI(); renderVoices(); }
@@ -379,6 +456,23 @@ function wire() {
   });
 
   $('#backBtn').addEventListener('click', closeBook);
+  $('#bmBtn').addEventListener('click', toggleBookmark);
+  $('#tabToc').addEventListener('click', () => showTab(false));
+  $('#tabBm').addEventListener('click', () => showTab(true));
+  $('#bmList').addEventListener('click', e => {
+    const go = e.target.closest('[data-bm]'), del = e.target.closest('[data-bmdel]');
+    if (go) {
+      const b = bms()[+go.dataset.bm]; closePanels();
+      if (b.ch !== R.ch) renderChapter(b.ch, false);
+      if (R.playing) player.play(b.ch, b.idx); else { R.idx = b.idx; mark(b.idx, true); }
+    } else if (del) { bms().splice(+del.dataset.bmdel, 1); store.put('meta', R.meta); renderBookmarks(); updateBmUI(); }
+  });
+
+  // Tủ sách: tìm, lọc, sắp xếp
+  let searchT;
+  $('#searchIn').addEventListener('input', e => { clearTimeout(searchT); searchT = setTimeout(() => { lib.q = e.target.value; renderLibrary(); }, 150); });
+  $('#filters').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; lib.f = b.dataset.f; LS.set('filter', lib.f); renderLibrary(); });
+  $('#sortSel').addEventListener('change', e => { lib.sort = e.target.value; LS.set('sort', lib.sort); renderLibrary(); });
   $('#tocBtn').addEventListener('click', () => openPanel('#tocDrawer'));
   $('#setBtn').addEventListener('click', () => openPanel('#setDrawer'));
   $('#playBtn').addEventListener('click', toggle);
@@ -425,7 +519,7 @@ function wire() {
   $('#fsIn').addEventListener('input', e => { settings.fs = +e.target.value; $('#fsOut').textContent = settings.fs; saveSettings(); });
   $('#lhIn').addEventListener('input', e => { settings.lh = +e.target.value; $('#lhOut').textContent = settings.lh; saveSettings(); });
   $('#wakeIn').addEventListener('change', e => { settings.wake = e.target.checked; saveSettings(); });
-  $('#rtSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; settings.rt = b.dataset.v; saveSettings(); syncSettingsUI(); });
+  $('#rtSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; settings.rt = b.dataset.v; saveSettings(); syncSettingsUI(); syncStatusBar(); });
   $('#faceSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; settings.face = b.dataset.v; saveSettings(); syncSettingsUI(); });
 
   // Bàn phím (khi chạy thử trên máy tính)
@@ -465,5 +559,5 @@ function wire() {
     await store.put('meta', b.meta); await store.put('content', b.content);
     LS.set('seeded', true);
   }
-  renderLibrary();
+  renderLibrary(); syncStatusBar();
 })();
