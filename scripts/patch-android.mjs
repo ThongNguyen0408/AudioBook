@@ -23,6 +23,10 @@ if (!g.includes(MARK)) {
     }
     packagingOptions {
         jniLibs { useLegacyPackaging = false }
+    }
+    defaultConfig {
+        // Chỉ đóng gói thư viện cho điện thoại ARM (sherpa-onnx chỉ có bản ARM trong dự án này)
+        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
     }`);
   fs.writeFileSync(file, g);
   console.log('Đã chỉnh', file);

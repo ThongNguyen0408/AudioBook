@@ -125,6 +125,8 @@ Trong app: mở sách → biểu tượng cài đặt → **Giọng đọc** →
 | 25 Hours | Nhẹ, nhanh. |
 | VIVOS | Rất nhẹ, có 65 người đọc để chọn. |
 
+Từ sherpa-onnx 2.0, thư viện không còn tự đọc chữ cho giọng Piper. App chuyển chữ thành âm vị bằng thư viện piper-phonemize (espeak-ng) trước khi đưa cho mô hình. Vì vậy **đừng đổi `SHERPA_VERSION` trong `scripts/fetch-sherpa.sh`** khi chưa kiểm tra lại API Kotlin.
+
 Giọng được tải từ [kho mô hình của sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models) và lưu trong bộ nhớ riêng của app.
 
 **Thêm giọng khác:** sửa danh sách `CATALOG` trong `VoiceManager.kt`. `id` là tên gói `.tar.bz2` trên trang trên, bỏ đuôi.
@@ -133,7 +135,11 @@ Mỗi giọng có giấy phép riêng theo bộ dữ liệu huấn luyện. Dùn
 
 ---
 
-## 6. Gợi ý để học tiếp
+## 6. Làm việc nhiều agent
+
+Xem `AGENTS.md`: mỗi vùng (giao diện, tính năng sách, giọng đọc) có file và nhánh riêng. Các module gọi nhau qua `app` trong `src/core.js`.
+
+## 7. Gợi ý để học tiếp
 
 - **Đổi giao diện:** sửa `src/styles.css`, bắt đầu từ các biến màu ở đầu file (`--accent`, `--bg`…).
 - **Hiểu cách phát nền:** đọc `PlaybackService.kt` từ trên xuống. Mỗi khối đều có chú thích.

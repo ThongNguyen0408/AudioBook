@@ -81,7 +81,8 @@ function setGoal(min) {
 
 /* ---------- Giao diện tạm: nút thống kê ở tủ sách + hộp thoại mục tiêu ---------- */
 function renderChip() {
-  const c = $('#statChip'); if (!c) return;
+  // Trang chủ mới (vùng GIAO DIỆN) tự vẽ nút này (.pchip) qua app.onStatsChanged → không ghi đè
+  const c = $('#statChip'); if (!c || c.classList.contains('pchip')) return;
   const t = today();
   c.textContent = `🔥 ${t.streak}  ${t.minutes}/${t.goal} phút`;
   c.classList.toggle('met', t.met);
@@ -102,7 +103,7 @@ export function init() {
   app.stats = { today, week, setGoal, openGoal };
   renderChip();
   setInterval(renderChip, 30000);
-  $('#statChip')?.addEventListener('click', openGoal);
+  if (!$('#statChip')?.classList.contains('pchip')) $('#statChip')?.addEventListener('click', openGoal);
   $('#goalIn')?.addEventListener('input', e => { $('#goalOut').textContent = e.target.value + ' phút'; });
   $('#goalForm')?.addEventListener('submit', e => {
     e.preventDefault(); setGoal($('#goalIn').value); renderGoal(); toast(`Mục tiêu mới: ${data.goal} phút mỗi ngày`);

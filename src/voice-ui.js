@@ -17,8 +17,8 @@ async function renderVoiceNote() {
     const cur = r?.voices.find(v => v.id === r.current);
     el.className = 'voice-note';
     el.innerHTML = cur && cur.id !== 'system'
-      ? `<b>Đang dùng giọng AI “${esc(cur.name)}”.</b><span>Giọng nằm trong máy nên nghe không cần mạng. Đổi giọng trong phần cài đặt khi mở sách.</span>`
-      : `<b>Đang dùng giọng đọc có sẵn của Android.</b><span>Mở một cuốn sách, vào cài đặt (biểu tượng thanh trượt) để tải giọng AI tiếng Việt nghe tự nhiên hơn.</span>`;
+      ? `<b>Đang dùng giọng AI “${esc(cur.name)}”.</b><span>Giọng nằm trong máy nên nghe không cần mạng.</span>`
+      : `<b>Đang dùng giọng đọc có sẵn của Android.</b><span>Bấm “Đổi giọng” hoặc nút hồ sơ ở Trang chủ để tải giọng AI tiếng Việt nghe tự nhiên hơn.</span>`;
     return;
   }
   el.className = 'voice-note';
