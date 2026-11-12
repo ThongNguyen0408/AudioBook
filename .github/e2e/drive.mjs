@@ -27,9 +27,16 @@ await ev('đọc thử + sách', `
   await S.loadBook({ bookId: 'e2e', bookTitle: 'Thử', author: '', chapters: [{ title: 'Chương 1', sentences: ['Xin chào các bạn.', '* * *', 'Hôm nay là ngày 12 tháng 11 năm 2026.', 'Chương 2: Tru Tiên.', 'Câu cuối cùng.'] }] });
   await S.setAmbient({ type: 'rain', volume: 0.4, alone: false, preview: false });
   await S.play({ ch: 0, idx: 0 });
-  await new Promise(r => setTimeout(r, 25000));
-  const st = await S.getState(); await S.pause();
-  return { st, amb: await S.getAmbient(), ev: window.__ev };`);
+  const t0 = Date.now(); const seen = [];
+  while (Date.now() - t0 < 40000) { const st = await S.getState(); seen.push((Date.now() - t0) + 'ms:' + st.idx + (st.playing ? 'P' : '-')); if (!st.playing && Date.now() - t0 > 3000) break; await new Promise(r => setTimeout(r, 1000)); }
+  const st = await S.getState(); await S.pause(); window.__seen = seen;
+  return { st, seen, amb: await S.getAmbient(), ev: window.__ev.filter(e => e[0] !== 'downloadProgress') };`);
+await ev('giọng VIVOS người đọc 10, tốc độ 1.5', `
+  const S = Capacitor.Plugins.SherpaTts; window.__ev = [];
+  await S.setOptions({ voice: 'vits-piper-vi_VN-vivos-x_low', speaker: 10, rate: 1.5 });
+  await S.play({ ch: 0, idx: 0 });
+  const t0 = Date.now(); while (Date.now() - t0 < 30000) { const st = await S.getState(); if (!st.playing && Date.now() - t0 > 3000) break; await new Promise(r => setTimeout(r, 1000)); }
+  return { took: Date.now() - t0, st: await S.getState(), ev: window.__ev };`);
 await ev('đổi nhạc nền', `
   const S = Capacitor.Plugins.SherpaTts; const out = [];
   for (const t of ['ocean','wind','fire','night','white','pink','brown','off']) { await S.setAmbient({ type: t, volume: 0.5, preview: true }); await new Promise(r => setTimeout(r, 1500)); out.push(t); }

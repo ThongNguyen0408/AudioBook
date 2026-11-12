@@ -105,7 +105,7 @@ object Ambient {
                         .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                         .build()
                 )
-                .setBufferSizeInBytes(max(minBuf, BLOCK * 4 * 4))
+                .setBufferSizeInBytes((max(minBuf, BLOCK * 4 * 4) + 3) / 4 * 4) // bội số của 4 byte (float mono)
                 .setTransferMode(AudioTrack.MODE_STREAM)
                 .build()
         } catch (_: Exception) { running = false; return }

@@ -14,6 +14,7 @@ adb forward tcp:9222 localabstract:${SOCK:-webview_devtools_remote_$PID}
 curl -s http://127.0.0.1:9222/json
 timeout 900 node .github/e2e/drive.mjs 2>&1 | tee /tmp/e2e/drive.txt
 adb logcat -d > /tmp/e2e/logcat.txt
-grep -i -E "sherpa|piper|espeak|DocHo|AndroidRuntime|FATAL|vn.dochoi|AudioTrack" /tmp/e2e/logcat.txt | grep -v -i "chromium.*font" | tail -150
+echo "----- logcat của app (W/E) + AudioTrack -----"
+grep -E " $PID +[0-9]+ [WEF] |AudioTrack|AndroidRuntime" /tmp/e2e/logcat.txt | grep -v -E "CapacitorCookies|Notifying listeners|chromium|AppsFilter" | cut -c1-300 | tail -120
 adb shell run-as vn.dochoi.app ls -la files files/voices files/voices/* files/espeak-ng-data 2>&1 | head -60
 exit 0

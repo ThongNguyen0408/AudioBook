@@ -255,7 +255,9 @@ class SherpaEngine(private val ctx: Context, paths: VoicePaths, private val spea
                     .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                     .build()
             )
-            .setBufferSizeInBytes(max(minBuf, rate)) // khoảng 0,25 giây
+            // Khoảng 0,25 giây. Phải là bội số của cỡ một khung (4 byte với PCM float mono),
+            // nếu không Android báo "Invalid audio buffer size" (ví dụ 22050 byte với giọng 22 050 Hz).
+            .setBufferSizeInBytes((max(minBuf, rate) + 3) / 4 * 4)
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
         t.setVolume(volume)
