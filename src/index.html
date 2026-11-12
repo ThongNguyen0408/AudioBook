@@ -9,6 +9,7 @@
 <!-- Font tải qua mạng; khi không có mạng app tự dùng font của máy -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&display=swap">
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="books.css">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -69,6 +70,13 @@
         <div id="grid" class="grid"></div>
       </section>
       <div id="voiceNote" class="voice-note"></div>
+      <!-- [TÍNH NĂNG SÁCH] bắt đầu: lối vào kho sách online, sổ tay, thống kê nghe (giao diện tạm, vùng GIAO DIỆN có thể thay) -->
+      <div class="bk-entry" id="bkEntry">
+        <button class="btn" id="catOpenBtn" type="button">Kho sách online</button>
+        <button class="btn" id="nbOpenBtn" type="button">Sổ tay</button>
+        <button class="btn ghost bk-stat" id="statChip" type="button" title="Thời gian nghe hôm nay / mục tiêu"></button>
+      </div>
+      <!-- [TÍNH NĂNG SÁCH] kết thúc -->
     </div>
   </section>
 
@@ -178,6 +186,60 @@
 <div class="dropzone" id="dropzone" hidden><div>Thả tệp để thêm vào tủ sách</div></div>
 <div class="status" id="status" hidden><span class="spin"></span><span id="statusTxt"></span></div>
 <div class="toast" id="toast" hidden></div>
+
+<!-- [TÍNH NĂNG SÁCH] bắt đầu: ngăn kéo kho sách online, sổ tay, hộp thoại ghi chú, mục tiêu nghe -->
+<aside class="drawer" id="catDrawer" hidden aria-label="Kho sách online">
+  <header><h3>Kho sách online</h3>
+    <div><button class="iconbtn" id="catRefreshBtn" type="button" aria-label="Làm mới" title="Làm mới">↻</button>
+    <button class="iconbtn" data-close type="button" aria-label="Đóng"><svg class="ic"><use href="#i-close"/></svg></button></div></header>
+  <div class="body">
+    <p class="cat-status" id="catStatus" role="status"></p>
+    <div class="cat-genres" id="catGenres"></div>
+    <ul class="cat-list" id="catList"></ul>
+    <details class="cat-set">
+      <summary>Cài đặt kho sách</summary>
+      <form id="catForm">
+        <div class="field"><label for="catFolderIn">Link thư mục Google Drive</label>
+          <input type="text" id="catFolderIn" placeholder="https://drive.google.com/drive/folders/…" autocomplete="off">
+          <p class="hint">Thư mục phải chia sẻ “Bất kỳ ai có đường liên kết – Người xem”. Thư mục con được coi là thể loại.</p></div>
+        <div class="field"><label for="catOrderSel">Tên tệp thường viết theo kiểu</label>
+          <select id="catOrderSel"><option value="author-title">Tác giả - Tên sách</option><option value="title-author">Tên sách - Tác giả</option></select></div>
+        <button class="btn primary" type="submit">Lưu và làm mới</button>
+      </form>
+    </details>
+  </div>
+</aside>
+<aside class="drawer" id="nbDrawer" hidden aria-label="Sổ tay">
+  <header><h3>Sổ tay</h3><button class="iconbtn" data-close type="button" aria-label="Đóng"><svg class="ic"><use href="#i-close"/></svg></button></header>
+  <div class="body">
+    <div class="cat-genres" id="nbTabs"><button type="button" data-nb="all">Tất cả</button><button type="button" data-nb="note">Ghi chú</button><button type="button" data-nb="bm">Dấu trang</button></div>
+    <ul class="nb-list" id="nbList"></ul>
+  </div>
+</aside>
+<div class="modal" id="noteModal" hidden role="dialog" aria-labelledby="noteH">
+  <header><h3 id="noteH">Ghi chú</h3><button class="iconbtn" data-close type="button" aria-label="Đóng"><svg class="ic"><use href="#i-close"/></svg></button></header>
+  <form id="noteForm">
+    <div class="body">
+      <blockquote class="note-quote" id="noteQuote"></blockquote>
+      <div class="note-colors" id="noteColors" aria-label="Màu tô">
+        <button type="button" data-color="yellow" aria-label="Vàng"></button><button type="button" data-color="green" aria-label="Xanh lá"></button><button type="button" data-color="blue" aria-label="Xanh dương"></button><button type="button" data-color="pink" aria-label="Hồng"></button>
+      </div>
+      <div class="field"><label for="noteText">Ghi chú (không bắt buộc)</label><textarea id="noteText" rows="3" placeholder="Suy nghĩ của bạn về câu này…"></textarea></div>
+    </div>
+    <footer><button class="btn ghost" type="button" id="noteDel" hidden>Xoá</button><button class="btn ghost" type="button" data-close>Huỷ</button><button class="btn primary" type="submit">Lưu</button></footer>
+  </form>
+</div>
+<div class="modal" id="goalModal" hidden role="dialog" aria-labelledby="goalH">
+  <header><h3 id="goalH">Thời gian nghe</h3><button class="iconbtn" data-close type="button" aria-label="Đóng"><svg class="ic"><use href="#i-close"/></svg></button></header>
+  <form id="goalForm">
+    <div class="body">
+      <div class="goal-week" id="goalWeek"></div>
+      <div class="field"><label for="goalIn">Mục tiêu mỗi ngày <output id="goalOut"></output></label><input type="range" id="goalIn" min="5" max="120" step="5"></div>
+    </div>
+    <footer><button class="btn ghost" type="button" data-close>Đóng</button><button class="btn primary" type="submit">Lưu mục tiêu</button></footer>
+  </form>
+</div>
+<!-- [TÍNH NĂNG SÁCH] kết thúc -->
 
 <script src="app.js"></script>
 </body>

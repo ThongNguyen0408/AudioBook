@@ -6,6 +6,9 @@ import { $, toast, showStatus, hideStatus } from './ui.js';
 import { norm } from './text.js';
 import { store, LS } from './store.js';
 import { makeBook, parsePlain, parseFile, onParseStatus } from './parsers.js';
+import * as catalog from './books-catalog.js';
+import * as stats from './books-stats.js';
+import * as notes from './books-notes.js';
 
 /** Phần trăm đã nghe của một cuốn (0–100). */
 export function bookPct(m) {
@@ -57,6 +60,14 @@ export function init() {
   app.importFiles = importFiles;
   onParseStatus(showStatus);
 
+  // Các phần mới của vùng TÍNH NĂNG SÁCH (khởi động từ đây để main.js không phải sửa)
+  catalog.init();
+  stats.init();
+  notes.init();
+  // Móc mà trình đọc (vùng GIAO DIỆN) gọi: chuyển tiếp cho thống kê và sổ tay
+  app.onSentence = (ch, idx) => { stats.onSentence(ch, idx); };
+  app.onChapterRendered = ch => { notes.paint(ch); };
+
   $('#fileIn').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) importFiles(f); });
   $('#pasteBtn').addEventListener('click', () => { $('#scrim').hidden = false; $('#pasteModal').hidden = false; $('#pasteText').focus(); });
   $('#pasteForm').addEventListener('submit', async e => {
@@ -77,7 +88,7 @@ export function init() {
     if (!del.classList.contains('armed')) {
       del.classList.add('armed'); del.textContent = 'Bấm lần nữa để xoá';
       setTimeout(() => { if (del.isConnected) { del.classList.remove('armed'); del.textContent = 'Xoá'; } }, 3000);
-    } else { await store.del(del.dataset.del); app.renderLibrary(); toast('Đã xoá khỏi tủ sách'); }
+    } else { await store.del(del.dataset.del); app.renderLibrary(); app.onCatalogChanged?.(); toast('Đã xoá khỏi tủ sách'); }
   });
 
   // Tìm, lọc, sắp xếp
