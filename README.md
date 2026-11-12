@@ -24,7 +24,7 @@ doc-ho-android/
 │
 ├── plugins/sherpa-tts/       ← PHẦN KOTLIN (chạy native trên Android)
 │   └── android/src/main/java/vn/dochoi/tts/
-│       ├── SherpaTtsPlugin.kt   cầu nối JS ↔ Kotlin
+│       ├── SherpaTtsPlugin.java cầu nối JS ↔ Kotlin (viết bằng Java để Capacitor nhận ra)
 │       ├── Player.kt            đọc câu này sang câu khác, chương này sang chương khác
 │       ├── Engines.kt           2 bộ đọc: giọng AI (sherpa-onnx) và giọng hệ thống
 │       ├── PlaybackService.kt   chạy nền, thông báo, tai nghe, cuộc gọi
@@ -84,9 +84,9 @@ git remote add origin https://github.com/<tên-bạn>/doc-ho.git
 git push -u origin main
 ```
 
-3. Vào tab **Actions** của repo. Lần build đầu mất khoảng 5–8 phút.
-4. Khi có dấu ✓ xanh, bấm vào lần chạy đó, kéo xuống mục **Artifacts**, tải `doc-ho-apk` (file zip chứa `app-debug.apk`).
-5. Chép APK sang điện thoại và mở để cài. Android sẽ hỏi cho phép cài app từ nguồn này, bấm **Cho phép**.
+3. Vào tab **Actions** của repo để xem tiến trình. Mỗi lần build mất khoảng 3 phút.
+4. Khi có dấu ✓ xanh, trên điện thoại mở trang repo → mục **Releases** → **Đọc Hộ (bản mới nhất)** → tải `DocHo.apk`. Repo riêng tư nên cần đăng nhập GitHub trên trình duyệt điện thoại.
+5. Mở file vừa tải để cài. Android sẽ hỏi cho phép cài app từ nguồn này, bấm **Cho phép**.
 
 Mỗi lần bạn `git push`, GitHub tự build bản mới. Cài đè lên bản cũ thì sách và giọng đã tải vẫn còn.
 

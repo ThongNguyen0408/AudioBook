@@ -7,6 +7,9 @@ on:
     branches: [main]
   workflow_dispatch: {}   # cho phép bấm "Run workflow" bằng tay
 
+permissions:
+  contents: write   # cho phép tạo bản phát hành (Releases)
+
 jobs:
   build:
     runs-on: ubuntu-24.04   # máy chủ có sẵn Android SDK
@@ -37,7 +40,26 @@ jobs:
           chmod +x gradlew
           ./gradlew :app:assembleDebug --stacktrace
 
-      - uses: actions/upload-artifact@v4
+      - name: Kiểm tra nội dung APK
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          ls -lh "$APK"
+          unzip -l "$APK" | grep -E "lib/.*\.so|capacitor.plugins.json|public/index.html"
+          unzip -p "$APK" assets/capacitor.plugins.json | grep -q SherpaTtsPlugin && echo "OK: plugin SherpaTts có trong APK"
+          cp "$APK" DocHo.apk
+
+      - uses: actions/upload-artifact@v5
         with:
           name: doc-ho-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: DocHo.apk
+
+      # Đăng APK lên mục Releases để tải thẳng bằng điện thoại
+      - name: Cập nhật bản phát hành "latest"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest DocHo.apk \
+            --title "Đọc Hộ (bản mới nhất)" \
+            --notes "Bản build tự động từ commit ${GITHUB_SHA::7}. Tải DocHo.apk về điện thoại để cài." \
+            --prerelease
