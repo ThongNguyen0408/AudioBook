@@ -36,7 +36,9 @@ console.log('GET', g.status, b.length, 'magic', String.fromCharCode(b[0], b[1]))
 
 // File Kindle thật
 const P = await import('../src/parsers.js');
-for (const [id, name] of [['1PctLp7z1BPYiHm1ZWCWJk4ULS_e9_J8b', 'Yêu Thần Ký.mobi'], ['12pVkhceV1RHZpbQPzTg43NvJNSIPs-ws', 'Tu Chan.prc'], ['1aTdJVWHb1n9M6mF_yznsZ1ZJhg2IYqfw', 'Lang Thien.prc']]) {
+const ALL = [['1PctLp7z1BPYiHm1ZWCWJk4ULS_e9_J8b', 'Yêu Thần Ký.mobi'], ['12pVkhceV1RHZpbQPzTg43NvJNSIPs-ws', 'Tu Chan.prc'], ['1aTdJVWHb1n9M6mF_yznsZ1ZJhg2IYqfw', 'Lang Thien.prc'], ['14FJA8Ff-xFYvBQVUvExLw5Nqxw8L2_do', 'Than Khong.prc']];
+const only = process.env.ONLY ? ALL.filter(x => x[1].startsWith(process.env.ONLY)) : ALL;
+for (const [id, name] of only) {
   try {
     const r = await fetch(D.downloadUrl(id), { redirect: 'follow' });
     let buf = await r.arrayBuffer();

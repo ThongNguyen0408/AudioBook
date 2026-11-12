@@ -10,4 +10,5 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version: 22 }
       - run: npm init -y >/dev/null && npm i jsdom@24 --no-save
-      - run: node ci-debug/check-drive.mjs
+      - run: |
+          for f in "Yêu" "Tu Chan" "Lang" "Than"; do ONLY="$f" node --max-old-space-size=6000 ci-debug/check-drive.mjs 2>&1 | grep -E "FFFD|^MOBI|chapters:|sample:|middle:|FAIL|Error|OOM" || echo "FAILED $f"; done
