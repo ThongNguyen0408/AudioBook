@@ -386,7 +386,7 @@ export async function parseMobi(buf, fname) {
   const mh = isMobi ? dv.getUint32(r0 + 20) : 0;
   const enc = isMobi && dv.getUint32(r0 + 28) === 65001 ? 'utf-8' : 'windows-1252';
   const dec = new TextDecoder(enc);
-  const extraFlags = isMobi && mh >= 0xE4 ? dv.getUint16(r0 + 16 + 0xF2) : 0;
+  const extraFlags = isMobi && mh >= 0xE4 ? dv.getUint16(r0 + 0xF2) : 0; // vị trí tính từ đầu bản ghi 0
 
   // Tên sách, tác giả, ảnh bìa
   let title = fname, author = '', cover = null;
