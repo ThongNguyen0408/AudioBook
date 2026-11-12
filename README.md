@@ -45,7 +45,7 @@ Thư mục `android/` không có sẵn mà được sinh ra khi build (xem mục
 ```
 Bấm phát (main.js)
   → player-native.js gọi Sherpa.play({ch, idx})
-    → SherpaTtsPlugin.kt → Player.kt
+    → SherpaTtsPlugin.java → Player.kt
       → Engines.kt tạo âm thanh câu hiện tại, đồng thời tạo sẵn câu sau
       → PlaybackService giữ app chạy nền + hiện thông báo
     ← Player báo sự kiện "progress" {ch, idx}
