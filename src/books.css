@@ -1,0 +1,61 @@
+/* [Vùng: TÍNH NĂNG SÁCH] Kho sách online, sổ tay, ghi chú, thống kê nghe. Dùng biến màu của styles.css. */
+
+.bk-entry{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.bk-stat{font-variant-numeric:tabular-nums;color:var(--muted)}
+.bk-stat.met{color:var(--accent);font-weight:600}
+
+/* Kho sách */
+.cat-status{margin:0 0 10px;font-size:13px;color:var(--muted)}
+.cat-status[data-state="private"],.cat-status[data-state="error"]{color:var(--fg);background:var(--surface-2);border:1px solid var(--line);border-left:3px solid #D9822B;border-radius:10px;padding:10px 12px}
+.cat-status[data-state="offline"]{color:var(--fg);background:var(--surface-2);border-radius:10px;padding:10px 12px}
+.cat-status[data-state="loading"]::before{content:"";display:inline-block;width:10px;height:10px;margin-right:8px;border:2px solid var(--accent);border-right-color:transparent;border-radius:50%;animation:bk-spin .8s linear infinite;vertical-align:-1px}
+@keyframes bk-spin{to{transform:rotate(360deg)}}
+.cat-genres{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.cat-genres:empty{display:none}
+.cat-genres button{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:4px 11px;font-size:13px}
+.cat-genres button[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:600}
+.cat-list,.nb-list{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.cat-item{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.cat-info{flex:1;min-width:0;display:grid;gap:2px}
+.cat-info b{font-size:14.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.cat-info small{color:var(--muted);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cat-item .btn{padding:6px 11px;font-size:13px;white-space:nowrap;flex:none}
+.cat-item .btn[disabled]{opacity:.7}
+.cat-empty,.nb-empty{color:var(--muted);font-size:14px;padding:16px 0}
+.cat-set{margin-top:18px;border-top:1px solid var(--line);padding-top:10px}
+.cat-set summary{cursor:pointer;font-weight:600;font-size:14px;padding:6px 0}
+
+/* Sổ tay */
+.nb-item .go{display:grid;gap:4px;width:100%;text-align:left;border:0;background:none;padding:10px 10px 10px 12px;border-radius:10px;border-left:3px solid var(--nb,var(--line))}
+.nb-item .go:hover{background:var(--surface-2)}
+.nb-item small{color:var(--muted);font-size:12px}
+.nb-item q{font-family:var(--f-book);font-size:14.5px;line-height:1.5;quotes:"“" "”"}
+.nb-note{font-size:13.5px;color:var(--fg);background:var(--surface-2);border-radius:8px;padding:6px 8px}
+.nb-item.is-bm{--nb:var(--accent)}
+.nb-item.note-yellow{--nb:#E8B931}.nb-item.note-green{--nb:#4CAF6A}.nb-item.note-blue{--nb:#4A8FE0}.nb-item.note-pink{--nb:#E06BA0}
+
+/* Câu có ghi chú trong trình đọc */
+#text .s.note{border-radius:3px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+#text .s.note-yellow{background:color-mix(in srgb,#F2CC4B 32%,transparent)}
+#text .s.note-green{background:color-mix(in srgb,#4CAF6A 26%,transparent)}
+#text .s.note-blue{background:color-mix(in srgb,#4A8FE0 24%,transparent)}
+#text .s.note-pink{background:color-mix(in srgb,#E06BA0 24%,transparent)}
+#text .s.note[data-note]{text-decoration:underline dotted color-mix(in srgb,currentColor 50%,transparent);text-underline-offset:3px}
+
+/* Hộp thoại ghi chú */
+.note-quote{margin:4px 0 12px;padding:10px 12px;border-left:3px solid var(--accent);background:var(--surface-2);border-radius:8px;font-family:var(--f-book);font-size:15px;line-height:1.55;max-height:30vh;overflow:auto}
+.note-colors{display:flex;gap:10px;margin-bottom:4px}
+.note-colors button{width:32px;height:32px;border-radius:50%;border:2px solid transparent;background:var(--c)}
+.note-colors button[aria-pressed="true"]{border-color:var(--fg);box-shadow:0 0 0 2px var(--surface) inset}
+.note-colors [data-color="yellow"]{--c:#F2CC4B}.note-colors [data-color="green"]{--c:#4CAF6A}.note-colors [data-color="blue"]{--c:#4A8FE0}.note-colors [data-color="pink"]{--c:#E06BA0}
+#noteModal textarea{min-height:90px}
+#noteDel{margin-right:auto;color:#C2412D}
+
+/* Thống kê tuần */
+.goal-week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;padding:8px 0 14px;border-bottom:1px solid var(--line)}
+.gw-day{display:grid;justify-items:center;gap:4px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.gw-bar{position:relative;width:18px;height:90px;background:var(--surface-2);border-radius:6px;overflow:hidden}
+.gw-bar i{position:absolute;left:0;right:0;bottom:0;background:color-mix(in srgb,var(--accent) 45%,transparent);border-radius:6px}
+.gw-day.met .gw-bar i{background:var(--accent)}
+.gw-bar b{position:absolute;left:0;right:0;height:0;border-top:1px dashed var(--muted)}
+.gw-day.today .gw-lbl{color:var(--accent);font-weight:700}
