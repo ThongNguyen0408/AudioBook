@@ -9,6 +9,7 @@
 <!-- Font tải qua mạng; khi không có mạng app tự dùng font của máy -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&display=swap">
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="voice.css">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -138,6 +139,36 @@
       <label for="rateIn">Tốc độ <output id="rateOut">1×</output></label>
       <input type="range" id="rateIn" min="0.5" max="2.5" step="0.05">
     </div>
+    <!-- [GIỌNG ĐỌC] bắt đầu -->
+    <div class="field" id="ambField">
+      <span class="lbl">Nhạc nền</span>
+      <div class="amb-grid" id="ambGrid" role="group" aria-label="Chọn nhạc nền"></div>
+      <div class="amb-more" id="ambMore" hidden>
+        <label for="ambVol">Âm lượng nhạc nền <output id="ambVolOut">35%</output></label>
+        <input type="range" id="ambVol" min="0" max="100" step="1">
+        <label class="toggle" for="ambAlone">Phát cả khi tạm dừng đọc <input type="checkbox" id="ambAlone"></label>
+      </div>
+      <label for="voiceVol">Âm lượng giọng đọc <output id="voiceVolOut">100%</output></label>
+      <input type="range" id="voiceVol" min="10" max="100" step="1">
+      <p class="hint">Âm thanh nền được tạo ngay trên máy, không cần mạng. Nhạc nền tự dừng khi bạn tạm dừng đọc.</p>
+    </div>
+    <div class="field" id="vdField">
+      <span class="lbl">Sửa cách đọc <span class="vd-count" id="vdCount"></span></span>
+      <p class="hint">Dạy giọng đọc cách đọc tên riêng hay chữ viết tắt. Chỉ đổi lúc đọc, chữ trên màn hình giữ nguyên.</p>
+      <form class="vd-form" id="vdForm" autocomplete="off">
+        <label class="sr" for="vdFrom">Chữ trong sách</label>
+        <input type="text" id="vdFrom" placeholder="Chữ gốc, vd: Tru Tiên">
+        <label class="sr" for="vdTo">Đọc thành</label>
+        <input type="text" id="vdTo" placeholder="Đọc là, vd: Chu Tiên">
+        <button class="btn sm primary" type="submit">Thêm</button>
+      </form>
+      <ul class="vd-list" id="vdList"></ul>
+      <div class="vbtns">
+        <button class="btn sm" type="button" id="vdTest"><svg class="ic"><use href="#i-play"/></svg>Nghe thử</button>
+        <button class="btn sm ghost" type="button" id="vdReset">Thêm lại mục mặc định</button>
+      </div>
+    </div>
+    <!-- [GIỌNG ĐỌC] kết thúc -->
     <div class="field">
       <span class="lbl">Nền trang</span>
       <div class="seg" id="rtSeg">

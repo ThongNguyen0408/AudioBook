@@ -2,7 +2,11 @@
 // Chỉ dùng khi chạy thử giao diện trên máy tính (npm run dev). Trên Android, app dùng player-native.js.
 //
 // Mọi bộ phát đều có cùng các hàm: load, play, pause, setRate, setSleep, listVoices, useVoice, preview
+// (thêm: setAmbient, setVoiceVolume cho nhạc nền và âm lượng giọng)
 // và báo sự kiện qua handlers: onProgress(ch, idx), onState(playing), onEnded(), onError(msg), onSleep(), onWord(idx, start, len)
+
+import { applyDict } from './voice-dict.js';
+import { WebAmbient } from './voice-ambient.js';
 
 export class WebPlayer {
   constructor(h) {
@@ -13,6 +17,8 @@ export class WebPlayer {
     this.voiceURI = ''; this.voices = [];
     this.sleepAt = 0; this.sleepChapter = false;
     this.wake = null;
+    this.volume = 1;
+    this.amb = new WebAmbient();
     if (this.syn) {
       const load = () => { this.voices = this.syn.getVoices(); this.h.onVoicesChanged?.(); };
       load(); this.syn.addEventListener?.('voiceschanged', load); setTimeout(load, 800);
@@ -29,12 +35,16 @@ export class WebPlayer {
     if (!this.syn) { this.h.onError('Trình duyệt này không hỗ trợ đọc thành tiếng.'); return; }
     this.ch = ch; this.idx = idx; this.playing = true;
     this.h.onState(true); this.requestWake();
+    this.amb.onNarration(true);
     this.speak();
   }
   pause() {
     this.playing = false; this.token++;
     this.syn?.cancel(); this.h.onState(false); this.releaseWake();
+    this.amb.onNarration(false);
   }
+  setAmbient(o) { this.amb.configure(o); }
+  setVoiceVolume(v) { this.volume = v; }
   setRate(r) { this.rate = r; if (this.playing) this.speak(); }
   setSleep(minutes, endOfChapter) {
     this.sleepAt = minutes ? Date.now() + minutes * 60000 : 0;
@@ -58,9 +68,9 @@ export class WebPlayer {
     if (!this.syn) return;
     if (this.playing) this.pause();
     this.syn.cancel();
-    const u = new SpeechSynthesisUtterance(text);
+    const u = new SpeechSynthesisUtterance(applyDict(text));
     const v = this.currentVoice(); if (v) { u.voice = v; u.lang = v.lang; }
-    u.rate = this.rate; this.syn.speak(u);
+    u.rate = this.rate; u.volume = this.volume; this.syn.speak(u);
   }
 
   speak() {
@@ -76,10 +86,12 @@ export class WebPlayer {
     const ch = this.ch, i = this.idx;
     this.h.onProgress(ch, i);
     const tok = ++this.token;
-    const u = new SpeechSynthesisUtterance(sents[i]);
+    const said = applyDict(sents[i]);
+    const u = new SpeechSynthesisUtterance(said);
     const v = this.currentVoice(); if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'vi-VN';
-    u.rate = this.rate;
-    u.onboundary = e => { if (tok === this.token && (e.name === 'word' || !e.name)) this.h.onWord?.(i, e.charIndex, e.charLength); };
+    u.rate = this.rate; u.volume = this.volume;
+    // Câu đã bị "Sửa cách đọc" thì vị trí chữ không khớp chữ hiển thị: bỏ tô từng từ
+    if (said === sents[i]) u.onboundary = e => { if (tok === this.token && (e.name === 'word' || !e.name)) this.h.onWord?.(i, e.charIndex, e.charLength); };
     u.onend = () => { if (tok !== this.token || !this.playing) return; this.idx = i + 1; this.speak(); };
     u.onerror = e => {
       if (tok !== this.token || e.error === 'interrupted' || e.error === 'canceled') return;

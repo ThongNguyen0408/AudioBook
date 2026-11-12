@@ -104,8 +104,8 @@ object Player {
     } }
 
     /** Chỉnh nhạc nền. preview = phát thử vài giây khi đang dừng đọc để nghe được ngay. */
-    fun setAmbient(type: String?, volume: Float?, alone: Boolean?) { main.post {
-        Ambient.configure(type, volume, alone, preview = !playing)
+    fun setAmbient(type: String?, volume: Float?, alone: Boolean?, preview: Boolean) { main.post {
+        Ambient.configure(type, volume, alone, preview = preview && !playing)
         prefs.edit().putString("ambType", Ambient.type).putFloat("ambVolume", Ambient.volume)
             .putBoolean("ambAlone", Ambient.alone).apply()
         onChange?.invoke()

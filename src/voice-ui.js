@@ -4,8 +4,11 @@ import { app } from './core.js';
 import { $, toast } from './ui.js';
 import { esc } from './text.js';
 import { isNative } from './player-native.js';
+import * as ambient from './voice-ambient.js';
+import * as dict from './voice-dict.js';
 
 const dlState = {};
+const lastErr = {};
 
 async function renderVoiceNote() {
   const el = $('#voiceNote');
@@ -45,6 +48,7 @@ async function renderVoices() {
     let btns = '';
     if (v.id === 'system') btns = sel ? '' : `<button class="btn sm" type="button" data-use="system">Dùng giọng này</button>`;
     else if (d) btns = `<span class="hint">Đang tải… ${d.pct}%</span>`;
+    else if (v.repairable) btns = `<button class="btn sm primary" type="button" data-dl="${v.id}">Sửa giọng</button><button class="btn sm ghost" type="button" data-rm="${v.id}">Xoá</button>`;
     else if (!v.installed) btns = `<button class="btn sm primary" type="button" data-dl="${v.id}">Tải về</button>`;
     else btns = (sel ? '' : `<button class="btn sm" type="button" data-use="${v.id}">Dùng giọng này</button>`) +
       `<button class="btn sm ghost" type="button" data-rm="${v.id}">Xoá (${v.sizeMb} MB)</button>`;
@@ -55,6 +59,8 @@ async function renderVoices() {
       <div class="vhead"><b>${esc(v.name)}</b>${sel ? '<span class="tag">Đang dùng</span>' : ''}</div>
       <p>${esc(v.desc)}</p>
       ${d ? `<div class="dl"><i style="width:${d.pct}%"></i></div>` : ''}
+      ${!d && lastErr[v.id] ? `<p class="verr" role="alert">${esc(lastErr[v.id])}</p>` : ''}
+      ${!d && v.repairable && !lastErr[v.id] ? '<p class="hint">Giọng đã tải nhưng chưa dùng được. Bấm “Sửa giọng” để kiểm tra lại (không cần tải lại).</p>' : ''}
       ${speaker}
       <div class="vbtns">${btns}</div></div>`;
   }).join('')}</div>
@@ -83,8 +89,13 @@ async function onVoiceClick(e) {
   if (e.target.closest('[data-preview]')) { player.preview('Xin chào, đây là giọng đọc bạn vừa chọn. Chúc bạn nghe sách vui vẻ.'); return; }
   if (dl) {
     const id = dl.dataset.dl; dlState[id] = { pct: 0 }; renderVoices();
-    try { await player.downloadVoice(id); delete dlState[id]; await player.useVoice(id, 0); toast('Đã tải xong và chuyển sang giọng mới'); }
-    catch (err) { delete dlState[id]; toast('Tải giọng thất bại: ' + (err.message || 'kiểm tra kết nối mạng'), true); }
+    try { await player.downloadVoice(id); delete dlState[id]; lastErr[id] = null; await player.useVoice(id, 0); toast('Giọng đã sẵn sàng và đang được dùng'); }
+    catch (err) {
+      delete dlState[id];
+      // Giữ lỗi chi tiết ngay dưới giọng đó để đọc được (thông báo nổi tắt sau vài giây)
+      lastErr[id] = err.message || 'Kiểm tra kết nối mạng rồi thử lại.';
+      toast('Tải giọng thất bại', true);
+    }
     renderVoices(); return;
   }
   if (use) { await player.useVoice(use.dataset.use, 0); renderVoices(); return; }
@@ -104,4 +115,7 @@ export function init() {
   app.updateDownload = updateDownload;
   app.onVoicesChanged = () => { if (!$('#setDrawer').hidden) renderVoices(); };
   $('#voiceBox').addEventListener('click', onVoiceClick);
+  // Nhạc nền + Sửa cách đọc (khối [GIỌNG ĐỌC] trong ngăn Cài đặt)
+  ambient.init();
+  dict.init();
 }

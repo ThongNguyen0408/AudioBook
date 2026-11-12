@@ -87,13 +87,14 @@ public class SherpaTtsPlugin extends Plugin {
     /**
      * Nhạc nền: Sherpa.setAmbient({ type, volume, alone }). Mọi tham số đều tuỳ chọn.
      * type: off | rain | ocean | wind | fire | night | white | pink | brown
-     * volume: 0..1, alone: true = vẫn phát khi tạm dừng đọc.
+     * volume: 0..1, alone: true = vẫn phát khi tạm dừng đọc,
+     * preview: true = phát thử vài giây nếu đang dừng đọc (khi người dùng đang chỉnh).
      */
     @PluginMethod
     public void setAmbient(PluginCall call) {
         String type = call.getString("type");
         if (type != null && !Ambient.INSTANCE.getTYPES().contains(type)) { call.reject("Không có nhạc nền " + type); return; }
-        Player.INSTANCE.setAmbient(type, call.getFloat("volume"), call.getBoolean("alone"));
+        Player.INSTANCE.setAmbient(type, call.getFloat("volume"), call.getBoolean("alone"), call.getBoolean("preview", false));
         call.resolve();
     }
 

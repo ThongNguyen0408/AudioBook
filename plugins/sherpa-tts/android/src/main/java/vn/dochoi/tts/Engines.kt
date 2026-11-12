@@ -159,8 +159,14 @@ class SherpaEngine(private val ctx: Context, paths: VoicePaths, private val spea
         }
 
         /** Tạo âm thanh cho một câu: phiên âm → đưa âm vị vào mô hình. Câu không có gì để đọc trả về EMPTY. */
+        // Ký hiệu trang trí: espeak sẽ đọc thành "dấu sao", "thăng"… nên bỏ đi
+        private val DECOR = Regex("[*#~_=|<>^•·◆◇■□★☆※]+")
+
         fun generate(ctx: Context, v: LoadedVoice, text: String, sid: Int, speed: Float): GeneratedAudio {
-            val cps = Phonemizer.phonemize(ctx, text, v.lang)
+            val clean = text.replace(DECOR, " ").trim()
+            // Câu không có chữ hay số nào (ví dụ "* * *", "…"): không có gì để đọc
+            if (clean.none { it.isLetterOrDigit() }) return EMPTY
+            val cps = Phonemizer.phonemize(ctx, clean, v.lang)
             if (cps.isEmpty()) return EMPTY
             val cfg = GenerationConfig(sid = sid, speed = speed, phonemeCodepoints = cps)
             val a = v.tts.generateWithConfig("", cfg)
