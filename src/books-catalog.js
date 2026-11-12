@@ -63,7 +63,8 @@ const offlineLike = e => /network|internet|offline|timeout|timed out|resolve hos
 async function fetchFolder(id) {
   const r = await http.get(folderViewUrl(id), 'text');
   const html = typeof r.data === 'string' ? r.data : '';
-  const kind = r.status === 404 ? 'notfound' : pageKind(html, r.url || '');
+  let kind = r.status === 404 ? 'notfound' : pageKind(html, r.url || '');
+  if (kind === 'unknown' && (r.status === 401 || r.status === 403)) kind = 'private';
   return { kind, status: r.status, ...parseFolderHtml(html) };
 }
 
