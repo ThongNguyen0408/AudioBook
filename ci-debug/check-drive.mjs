@@ -14,7 +14,7 @@ const root = await folder(ROOT);
 console.log('ROOT', root.kind, root.status, 'files', root.files.length, 'folders', root.folders.map(f => f.name));
 if (!root.folders.length && !root.files.length) console.log(root.html.slice(0, 3000));
 let total = 0;
-for (const f of root.folders) {
+for (const f of []) {
   const s = await folder(f.id);
   console.log(`\n## ${f.name}: kind=${s.kind} files=${s.files.length} sub=${s.folders.map(x => x.name).join(', ')}`);
   for (const x of s.files.slice(0, 50)) {
@@ -45,6 +45,7 @@ for (const [id, name] of [['1PctLp7z1BPYiHm1ZWCWJk4ULS_e9_J8b', 'Yêu Thần Ký
     const t0 = Date.now();
     const book = await P.parseMobi(buf, name);
     const paras = book.chapters.reduce((a, c) => a + c.paras.length, 0);
+    const txt = book.chapters.flatMap(c => c.paras).join(' '); console.log('  FFFD count', (txt.match(/\uFFFD/g) || []).length, 'chars', txt.length, 'heads', book.chapters.slice(0, 40).map(c => c.title.slice(0, 14)).join(' / '));
     console.log(`\nMOBI ${name}: ${buf.byteLength} bytes, ${Date.now() - t0} ms, title="${book.title}" author="${book.author}" chapters=${book.chapters.length} paras=${paras}`);
     console.log('  chapters:', book.chapters.slice(0, 6).map(c => c.title).join(' / '));
     console.log('  sample:', book.chapters[0]?.paras.slice(0, 3).join(' ⏎ ').slice(0, 400));

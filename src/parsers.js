@@ -315,6 +315,57 @@ function palmdocDecompress(src) {
   }
   return Uint8Array.from(out);
 }
+/** Giải nén HUFF/CDIC (Kindle đời sau). Theo thuật toán của KindleUnpack (mobi_uncompress.py). */
+function huffcdic(huff, cdics) {
+  const hv = new DataView(huff.buffer, huff.byteOffset, huff.byteLength);
+  const off1 = hv.getUint32(8), off2 = hv.getUint32(12);
+  const P = n => 2 ** n;
+  const dict1 = [];
+  for (let i = 0; i < 256; i++) {
+    const v = hv.getUint32(off1 + i * 4);
+    const codelen = v & 0x1f, term = v & 0x80;
+    dict1.push([codelen, term, ((Math.floor(v / 256) + 1) * P(32 - codelen)) - 1]);
+  }
+  const mincode = [0], maxcode = [0];
+  for (let i = 0; i < 32; i++) {
+    const mn = hv.getUint32(off2 + i * 8), mx = hv.getUint32(off2 + i * 8 + 4);
+    mincode.push(mn * P(32 - (i + 1)));
+    maxcode.push(((mx + 1) * P(32 - (i + 1))) - 1);
+  }
+  const dict = [];
+  for (const c of cdics) {
+    const cv = new DataView(c.buffer, c.byteOffset, c.byteLength);
+    const phrases = cv.getUint32(8), bits = cv.getUint32(12);
+    const n = Math.min(P(bits), phrases - dict.length);
+    for (let k = 0; k < n; k++) {
+      const off = cv.getUint16(16 + k * 2);
+      const blen = cv.getUint16(16 + off);
+      dict.push([c.subarray(18 + off, 18 + off + (blen & 0x7fff)), blen & 0x8000]);
+    }
+  }
+  function unpack(data) {
+    const d = new Uint8Array(data.length + 8); d.set(data);
+    let bitsleft = data.length * 8, bitpos = 0;
+    const chunks = [];
+    for (;;) {
+      const i = bitpos >> 3, sh = bitpos & 7;
+      let code = ((d[i] << 24) | (d[i + 1] << 16) | (d[i + 2] << 8) | d[i + 3]) >>> 0;
+      if (sh) code = (((code << sh) >>> 0) | (d[i + 4] >> (8 - sh))) >>> 0;
+      let [codelen, term, mx] = dict1[code >>> 24];
+      if (!term) { while (code < mincode[codelen]) codelen++; mx = maxcode[codelen]; }
+      bitpos += codelen; bitsleft -= codelen;
+      if (bitsleft < 0 || !codelen) break;
+      const r = Math.floor((mx - code) / P(32 - codelen));
+      let [slice, flag] = dict[r];
+      if (!flag) { dict[r] = [new Uint8Array(0), 1]; slice = unpack(slice); dict[r] = [slice, 1]; }
+      chunks.push(slice);
+    }
+    const out = new Uint8Array(chunks.reduce((a, c) => a + c.length, 0));
+    let o = 0; for (const c of chunks) { out.set(c, o); o += c.length; }
+    return out;
+  }
+  return unpack;
+}
 /** Độ dài phần "đuôi" thêm vào cuối mỗi bản ghi chữ (theo cờ extra data flags). */
 function trailingSize(rec, flags) {
   const entry = end => { let num = 0; for (let i = Math.max(0, end - 4); i < end; i++) { const v = rec[i]; if (v & 0x80) num = 0; num = (num << 7) | (v & 0x7f); } return num; };
@@ -331,7 +382,6 @@ export async function parseMobi(buf, fname) {
   const r0 = recOff(0);
   const compression = dv.getUint16(r0), textRecs = dv.getUint16(r0 + 8), encryption = dv.getUint16(r0 + 12);
   if (encryption) throw new Error('Sách Kindle này có khoá bản quyền (DRM) nên không đọc được.');
-  if (compression === 17480) throw new Error('Sách Kindle này nén kiểu HUFF/CDIC, app chưa đọc được. Hãy chuyển sang EPUB (vd. bằng Calibre).');
   const isMobi = String.fromCharCode(...u8.subarray(r0 + 16, r0 + 20)) === 'MOBI';
   const mh = isMobi ? dv.getUint32(r0 + 20) : 0;
   const enc = isMobi && dv.getUint32(r0 + 28) === 65001 ? 'utf-8' : 'windows-1252';
@@ -364,12 +414,18 @@ export async function parseMobi(buf, fname) {
   }
 
   // Ghép chữ từ các bản ghi
+  let huff = null;
+  if (compression === 17480) {
+    const hOff = dv.getUint32(r0 + 112), hNum = dv.getUint32(r0 + 116);
+    const cd = []; for (let k = 1; k < hNum; k++) cd.push(rec(hOff + k));
+    huff = huffcdic(rec(hOff), cd);
+  } else if (compression !== 1 && compression !== 2) throw new Error('Sách Kindle này dùng kiểu nén lạ, app chưa đọc được. Hãy chuyển sang EPUB (vd. bằng Calibre).');
   const parts = [];
   for (let i = 1; i <= textRecs && i < nRec; i++) {
     statusCb(`Đang đọc sách Kindle… ${i}/${textRecs}`);
     let r = rec(i);
     if (extraFlags) r = r.subarray(0, r.length - trailingSize(r, extraFlags));
-    parts.push(compression === 2 ? palmdocDecompress(r) : r);
+    parts.push(huff ? huff(r) : compression === 2 ? palmdocDecompress(r) : r);
   }
   const all = new Uint8Array(parts.reduce((a, p) => a + p.length, 0));
   let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
@@ -377,17 +433,14 @@ export async function parseMobi(buf, fname) {
 
   // Chia chương: theo thẻ tiêu đề, hoặc theo dòng "Chương 1…"
   const d = new DOMParser().parseFromString('<body>' + html + '</body>', 'text/html');
+  const paras = []; collect(d.body, paras);
   const chapters = []; let cur = { title: '', paras: [] };
-  const push = () => { if (cur.paras.length) chapters.push(cur); };
-  for (const el of d.body.querySelectorAll('h1,h2,h3,p,div,blockquote,li')) {
-    if (el.querySelector('p,div,h1,h2,h3,blockquote,li')) continue; // chỉ lấy khối lá
-    const t = norm(el.textContent); if (!t) continue;
-    if ((/^h[1-3]$/i.test(el.tagName) || HEAD.test(t)) && t.length < 120) { push(); cur = { title: t, paras: [] }; }
+  for (const t of paras) {
+    if (HEAD.test(t) && t.length < 120) { if (cur.paras.length) chapters.push(cur); cur = { title: t, paras: [] }; }
     else cur.paras.push(t);
   }
-  push();
-  if (!chapters.length) { const paras = []; collect(d.body, paras); chapters.push({ title: '', paras }); }
-  return { title, author, format: 'MOBI', chapters, cover };
+  if (cur.paras.length) chapters.push(cur);
+  return { title: title.replace(/\s*[-–]\s*(full|hoàn)$/i, ''), author, format: 'MOBI', chapters, cover };
 }
 
 /* ---------- Điểm vào chung ---------- */
