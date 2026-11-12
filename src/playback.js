@@ -1,0 +1,25 @@
+// [Vùng: GIỌNG ĐỌC] Tạo bộ phát phù hợp (Android hay trình duyệt) và chuyển sự kiện của nó sang giao diện.
+
+import { app, R, settings } from './core.js';
+import { toast } from './ui.js';
+import { WebPlayer } from './player-web.js';
+import { NativePlayer, isNative } from './player-native.js';
+
+export function init() {
+  const handlers = {
+    onProgress(ch, idx, bookId) {
+      if (!R.meta || (bookId && bookId !== R.meta.id)) return;
+      if (ch !== R.ch) app.renderChapter(ch, false);
+      R.idx = idx; app.mark(idx);
+    },
+    onState(playing) { R.playing = playing; app.setPlayIcon(); },
+    onEnded() { toast('Bạn đã nghe hết cuốn sách.'); },
+    onSleep() { app.setSleep(null, false); toast('Hẹn giờ: đã tạm dừng'); },
+    onError(msg) { toast(msg || 'Có lỗi khi đọc', true); },
+    onWord(idx, ci, cl) { app.markWord(idx, ci, cl); },
+    onDownload(e) { app.updateDownload?.(e); },
+    onVoicesChanged() { app.onVoicesChanged?.(); }
+  };
+  app.player = isNative ? new NativePlayer(handlers) : new WebPlayer(handlers);
+  app.player.setRate(settings.rate);
+}

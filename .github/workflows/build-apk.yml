@@ -4,7 +4,7 @@ name: Build APK
 
 on:
   push:
-    branches: [main]
+    branches: ['**']   # build mọi nhánh; chỉ nhánh main mới cập nhật Releases
   workflow_dispatch: {}   # cho phép bấm "Run workflow" bằng tay
 
 permissions:
@@ -50,11 +50,12 @@ jobs:
 
       - uses: actions/upload-artifact@v5
         with:
-          name: doc-ho-apk
+          name: doc-ho-apk-${{ github.ref_name == 'main' && 'main' || github.sha }}
           path: DocHo.apk
 
       # Đăng APK lên mục Releases để tải thẳng bằng điện thoại
       - name: Cập nhật bản phát hành "latest"
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

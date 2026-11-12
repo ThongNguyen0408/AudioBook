@@ -12,8 +12,9 @@ const serve = process.argv.includes('--serve');
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(path.join(out, 'vendor'), { recursive: true });
 
-// Trang và CSS chép nguyên
-for (const f of ['index.html', 'styles.css']) fs.copyFileSync(path.join('src', f), path.join(out, f));
+// Trang và mọi file CSS trong src/ chép nguyên (mỗi vùng có thể có file CSS riêng)
+const staticFiles = () => fs.readdirSync('src').filter(f => f === 'index.html' || f.endsWith('.css'));
+for (const f of staticFiles()) fs.copyFileSync(path.join('src', f), path.join(out, f));
 
 // Thư viện đọc tệp: chép bản dựng sẵn để app chạy được khi không có mạng
 const vendor = {
@@ -41,8 +42,8 @@ if (serve) {
   // Khi chạy thử, sửa file trong src/ rồi tải lại trang là thấy thay đổi
   const ctx = await esbuild.context(options);
   await ctx.watch();
-  const copyStatic = () => { for (const f of ['index.html', 'styles.css']) fs.copyFileSync(path.join('src', f), path.join(out, f)); };
-  fs.watch('src', (_, f) => { if (f === 'index.html' || f === 'styles.css') copyStatic(); });
+  const copyStatic = () => { for (const f of staticFiles()) fs.copyFileSync(path.join('src', f), path.join(out, f)); };
+  fs.watch('src', (_, f) => { if (f === 'index.html' || f?.endsWith('.css')) copyStatic(); });
   const { port } = await ctx.serve({ servedir: out, port: 8000 });
   console.log(`\nMở http://localhost:${port} để chạy thử. Bấm Ctrl+C để dừng.`);
 } else {
