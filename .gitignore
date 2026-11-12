@@ -2,7 +2,7 @@ node_modules/
 www/
 # Thư mục android/ do Capacitor sinh lại được (npm run android:setup).
 # Code Kotlin của app nằm trong plugins/sherpa-tts.
-android/
+/android/
 # Tải về bởi scripts/fetch-sherpa.sh
 plugins/sherpa-tts/android/src/main/jniLibs/
 plugins/sherpa-tts/android/src/main/java/com/k2fsa/

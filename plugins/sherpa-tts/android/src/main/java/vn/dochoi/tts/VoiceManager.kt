@@ -1,0 +1,131 @@
+package vn.dochoi.tts
+
+import android.content.Context
+import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
+import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
+import java.io.BufferedInputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+
+/** Đường dẫn tới 3 thành phần của một giọng Piper. */
+data class VoicePaths(val model: String, val tokens: String, val dataDir: String)
+
+data class VoiceInfo(
+    val id: String,          // trùng tên gói trên GitHub của sherpa-onnx
+    val name: String,
+    val desc: String,
+    val speakers: Int = 1
+)
+
+/**
+ * Quản lý giọng AI: danh sách, tải về, giải nén, xoá.
+ * Giọng được lưu trong bộ nhớ riêng của app: /data/data/vn.dochoi.app/files/voices/<id>/
+ * Muốn thêm giọng mới: thêm một dòng vào CATALOG với id là tên gói trong
+ * https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models
+ */
+object VoiceManager {
+    val CATALOG = listOf(
+        VoiceInfo(
+            "vits-piper-vi_VN-vais1000-medium", "VAIS 1000",
+            "Chất lượng vừa, tự nhiên nhất trong ba giọng. Cần máy khá một chút."
+        ),
+        VoiceInfo(
+            "vits-piper-vi_VN-25hours_single-low", "25 Hours",
+            "Nhẹ, tạo giọng nhanh, hợp với máy cấu hình thấp."
+        ),
+        VoiceInfo(
+            "vits-piper-vi_VN-vivos-x_low", "VIVOS",
+            "Rất nhẹ, có 65 người đọc khác nhau để chọn.", speakers = 65
+        )
+    )
+
+    private fun url(id: String) = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/$id.tar.bz2"
+
+    fun root(ctx: Context) = File(ctx.filesDir, "voices").apply { mkdirs() }
+
+    fun find(id: String) = CATALOG.firstOrNull { it.id == id }
+
+    fun paths(ctx: Context, id: String): VoicePaths? {
+        val d = File(root(ctx), id)
+        if (!d.isDirectory) return null
+        val files = d.walkTopDown().toList()
+        val onnx = files.firstOrNull { it.isFile && it.name.endsWith(".onnx") } ?: return null
+        val tokens = files.firstOrNull { it.isFile && it.name == "tokens.txt" } ?: return null
+        val data = files.firstOrNull { it.isDirectory && it.name == "espeak-ng-data" }
+        return VoicePaths(onnx.absolutePath, tokens.absolutePath, data?.absolutePath ?: "")
+    }
+
+    fun isInstalled(ctx: Context, id: String) = paths(ctx, id) != null
+
+    fun sizeMb(ctx: Context, id: String): Int {
+        val bytes = File(root(ctx), id).walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        return (bytes / 1_048_576).toInt()
+    }
+
+    fun delete(ctx: Context, id: String) { File(root(ctx), id).deleteRecursively() }
+
+    /** Tải và giải nén một giọng. Chạy ở luồng nền. progress(đã tải, tổng) tính bằng byte. */
+    fun download(ctx: Context, id: String, progress: (Long, Long) -> Unit) {
+        find(id) ?: throw IOException("Không có giọng $id")
+        val root = root(ctx)
+        val tmp = File(ctx.cacheDir, "$id.tar.bz2")
+        val staging = File(root, ".staging-$id")
+        try {
+            // 1) Tải về (GitHub chuyển hướng sang máy chủ tải, HttpURLConnection tự đi theo)
+            var conn = URL(url(id)).openConnection() as HttpURLConnection
+            conn.connectTimeout = 20_000; conn.readTimeout = 30_000
+            conn.instanceFollowRedirects = true
+            var hops = 0
+            while (conn.responseCode in 301..308 && hops++ < 5) {
+                val next = conn.getHeaderField("Location"); conn.disconnect()
+                conn = URL(next).openConnection() as HttpURLConnection
+                conn.connectTimeout = 20_000; conn.readTimeout = 30_000
+            }
+            if (conn.responseCode != 200) throw IOException("Máy chủ trả về mã ${conn.responseCode}")
+            val total = conn.getHeaderField("Content-Length")?.toLongOrNull() ?: -1L // contentLengthLong cần Android 7+
+            var received = 0L; var lastEmit = 0L
+            conn.inputStream.use { input ->
+                FileOutputStream(tmp).use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = input.read(buf); if (n < 0) break
+                        out.write(buf, 0, n); received += n
+                        val now = System.currentTimeMillis()
+                        if (now - lastEmit > 300) { lastEmit = now; progress(received, total) }
+                    }
+                }
+            }
+            progress(received, if (total > 0) total else received)
+
+            // 2) Giải nén .tar.bz2 vào thư mục tạm
+            staging.deleteRecursively(); staging.mkdirs()
+            val stagingPath = staging.canonicalPath + File.separator
+            TarArchiveInputStream(BZip2CompressorInputStream(BufferedInputStream(FileInputStream(tmp)))).use { tar ->
+                while (true) {
+                    val e = tar.nextEntry ?: break
+                    val out = File(staging, e.name)
+                    // Chặn tệp nén độc hại ghi ra ngoài thư mục
+                    if (!out.canonicalPath.startsWith(stagingPath)) continue
+                    if (e.isDirectory) { out.mkdirs(); continue }
+                    out.parentFile?.mkdirs()
+                    FileOutputStream(out).use { tar.copyTo(it) }
+                }
+            }
+
+            // 3) Đưa vào chỗ chính thức: voices/<id>/
+            val inner = File(staging, id)
+            val src = if (inner.isDirectory) inner else staging
+            val dest = File(root, id)
+            dest.deleteRecursively()
+            if (!src.renameTo(dest)) throw IOException("Không lưu được giọng vào bộ nhớ")
+            if (paths(ctx, id) == null) throw IOException("Gói giọng tải về thiếu tệp cần thiết")
+        } finally {
+            tmp.delete()
+            staging.deleteRecursively()
+        }
+    }
+}

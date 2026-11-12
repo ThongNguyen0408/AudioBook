@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Các khai báo này được tự động gộp vào AndroidManifest của app khi build. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Tải gói giọng -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Phát nền khi tắt màn hình -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Hiện nút điều khiển trên thanh thông báo (Android 13+) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Android 11+ cần khai báo để tìm được bộ đọc văn bản của hệ thống -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
+    <application>
+        <service
+            android:name="vn.dochoi.tts.PlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+    </application>
+</manifest>

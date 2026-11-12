@@ -1,0 +1,180 @@
+package vn.dochoi.tts;
+
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+import kotlin.Pair;
+import kotlin.Unit;
+
+/**
+ * Cầu nối giữa JavaScript và Kotlin.
+ * Mỗi hàm có @PluginMethod gọi được từ JS: Sherpa.tenHam({...}) (xem src/player-native.js).
+ *
+ * Lớp này viết bằng Java vì công cụ của Capacitor chỉ tự tìm thấy lớp plugin viết bằng Java.
+ * Mọi xử lý thật nằm trong các file Kotlin: Player.kt, Engines.kt, VoiceManager.kt, PlaybackService.kt.
+ * Từ Java, đối tượng Kotlin `object Player` được gọi qua Player.INSTANCE.
+ */
+@CapacitorPlugin(
+    name = "SherpaTts",
+    permissions = { @Permission(alias = "notifications", strings = { "android.permission.POST_NOTIFICATIONS" }) }
+)
+public class SherpaTtsPlugin extends Plugin {
+    private final ExecutorService io = Executors.newSingleThreadExecutor();
+
+    @Override
+    public void load() {
+        Player.INSTANCE.init(getContext());
+        Player.INSTANCE.setEmitter((event, data) -> {
+            notifyListeners(event, data);
+            return Unit.INSTANCE;
+        });
+    }
+
+    @PluginMethod
+    public void loadBook(PluginCall call) {
+        JSArray arr = call.getArray("chapters");
+        if (arr == null) { call.reject("Thiếu danh sách chương"); return; }
+        try {
+            List<Chapter> list = new ArrayList<>(arr.length());
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.getJSONObject(i);
+                JSONArray s = o.getJSONArray("sentences");
+                List<String> sents = new ArrayList<>(s.length());
+                for (int k = 0; k < s.length(); k++) sents.add(s.getString(k));
+                list.add(new Chapter(o.optString("title"), sents));
+            }
+            Player.INSTANCE.load(
+                str(call, "bookId"), str(call, "bookTitle"), str(call, "author"), list);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Dữ liệu sách không hợp lệ: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void play(PluginCall call) {
+        Integer ch = call.getInt("ch");
+        Integer idx = call.getInt("idx");
+        Player.INSTANCE.play(ch != null ? ch : Player.INSTANCE.getCh(), idx != null ? idx : Player.INSTANCE.getIdx());
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void pause(PluginCall call) {
+        Player.INSTANCE.pause();
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setOptions(PluginCall call) {
+        Player.INSTANCE.setOptions(call.getFloat("rate"), call.getString("voice"), call.getInt("speaker"));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setSleep(PluginCall call) {
+        Player.INSTANCE.setSleep(call.getInt("minutes", 0), call.getBoolean("endOfChapter", false));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void getState(PluginCall call) {
+        call.resolve(Player.INSTANCE.stateObject());
+    }
+
+    @PluginMethod
+    public void getPosition(PluginCall call) {
+        Pair<Integer, Integer> pos = Player.INSTANCE.savedPosition(str(call, "bookId"));
+        JSObject o = new JSObject();
+        o.put("found", pos != null);
+        if (pos != null) { o.put("ch", pos.getFirst()); o.put("idx", pos.getSecond()); }
+        call.resolve(o);
+    }
+
+    @PluginMethod
+    public void preview(PluginCall call) {
+        Player.INSTANCE.preview(call.getString("text", "Xin chào"));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void listVoices(PluginCall call) {
+        io.execute(() -> {
+            JSArray voices = new JSArray();
+            JSObject sys = new JSObject();
+            sys.put("id", "system");
+            sys.put("name", "Giọng có sẵn của Android");
+            sys.put("desc", "Dùng bộ đọc văn bản của máy (Google, Samsung…). Không cần tải, chất lượng tuỳ máy.");
+            sys.put("installed", true);
+            sys.put("speakers", 1);
+            sys.put("sizeMb", 0);
+            voices.put(sys);
+            for (VoiceInfo v : VoiceManager.INSTANCE.getCATALOG()) {
+                boolean installed = VoiceManager.INSTANCE.isInstalled(getContext(), v.getId());
+                JSObject o = new JSObject();
+                o.put("id", v.getId());
+                o.put("name", v.getName());
+                o.put("desc", v.getDesc());
+                o.put("installed", installed);
+                o.put("speakers", v.getSpeakers());
+                o.put("sizeMb", installed ? VoiceManager.INSTANCE.sizeMb(getContext(), v.getId()) : 0);
+                voices.put(o);
+            }
+            JSObject res = new JSObject();
+            res.put("voices", voices);
+            res.put("current", Player.INSTANCE.getVoiceId());
+            res.put("speaker", Player.INSTANCE.getSpeaker());
+            call.resolve(res);
+        });
+    }
+
+    @PluginMethod
+    public void downloadVoice(PluginCall call) {
+        String id = call.getString("id");
+        if (id == null) { call.reject("Thiếu id giọng"); return; }
+        io.execute(() -> {
+            try {
+                VoiceManager.INSTANCE.download(getContext(), id, (received, total) -> {
+                    JSObject o = new JSObject();
+                    o.put("id", id);
+                    o.put("received", received);
+                    o.put("total", total);
+                    notifyListeners("downloadProgress", o);
+                    return Unit.INSTANCE;
+                });
+                call.resolve();
+            } catch (Exception e) {
+                call.reject(e.getMessage() != null ? e.getMessage() : "Tải giọng thất bại");
+            }
+        });
+    }
+
+    @PluginMethod
+    public void deleteVoice(PluginCall call) {
+        String id = call.getString("id");
+        if (id == null) { call.reject("Thiếu id giọng"); return; }
+        Player.INSTANCE.onVoiceDeleted(id);
+        io.execute(() -> {
+            VoiceManager.INSTANCE.delete(getContext(), id);
+            call.resolve();
+        });
+    }
+
+    private static String str(PluginCall call, String key) {
+        String v = call.getString(key);
+        return v != null ? v : "";
+    }
+}

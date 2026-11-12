@@ -1,0 +1,52 @@
+// Module Android của plugin. Capacitor tự thêm module này vào app khi chạy "npx cap sync android".
+
+buildscript {
+    ext.kotlin_version = project.hasProperty("kotlin_version") ? rootProject.ext.kotlin_version : '1.9.25'
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.7.2'
+        classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlin_version"
+    }
+}
+
+apply plugin: 'com.android.library'
+apply plugin: 'kotlin-android'
+
+android {
+    namespace "vn.dochoi.tts"
+    compileSdk project.hasProperty('compileSdkVersion') ? rootProject.ext.compileSdkVersion : 35
+    defaultConfig {
+        minSdkVersion project.hasProperty('minSdkVersion') ? rootProject.ext.minSdkVersion : 23
+        targetSdkVersion project.hasProperty('targetSdkVersion') ? rootProject.ext.targetSdkVersion : 35
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+    kotlinOptions {
+        jvmTarget = '21'
+    }
+    lint {
+        abortOnError false
+    }
+}
+
+repositories {
+    google()
+    mavenCentral()
+}
+
+dependencies {
+    implementation project(':capacitor-android')
+    implementation "org.jetbrains.kotlin:kotlin-stdlib:$kotlin_version"
+    implementation 'androidx.core:core:1.13.1'
+    // MediaSession + thông báo kiểu trình phát nhạc
+    implementation 'androidx.media:media:1.7.0'
+    // Giải nén gói giọng .tar.bz2 tải về
+    implementation 'org.apache.commons:commons-compress:1.27.1'
+    // Thư viện sherpa-onnx: các file .so nằm trong src/main/jniLibs và Tts.kt nằm trong
+    // src/main/java/com/k2fsa/sherpa/onnx. Cả hai do scripts/fetch-sherpa.sh tải về.
+}
