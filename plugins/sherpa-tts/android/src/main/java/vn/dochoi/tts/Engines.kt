@@ -4,11 +4,13 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import com.k2fsa.sherpa.onnx.GeneratedAudio
+import com.k2fsa.sherpa.onnx.GenerationConfig
 import com.k2fsa.sherpa.onnx.OfflineTts
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
@@ -32,6 +34,8 @@ import kotlin.math.min
 interface Engine {
     fun speak(text: String, rate: Float, gen: Int, onDone: () -> Unit, onError: (String) -> Unit)
     fun prefetch(text: String, rate: Float) {}
+    /** Âm lượng giọng đọc 0..1, độc lập với nhạc nền. */
+    fun setVolume(v: Float) {}
     fun stop()
     fun release()
 }
@@ -46,6 +50,7 @@ class SystemEngine(ctx: Context) : Engine {
     private val pending = ArrayList<() -> Unit>()
     private var initDone = false
     private var ready = false
+    @Volatile private var volume = 1f
     private lateinit var tts: TextToSpeech
 
     init {
@@ -82,13 +87,16 @@ class SystemEngine(ctx: Context) : Engine {
                 tts.setSpeechRate(rate)
                 val id = "u" + counter.incrementAndGet()
                 callbacks[id] = onDone to onError
-                if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id) != TextToSpeech.SUCCESS) {
+                val params = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume) }
+                if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, params, id) != TextToSpeech.SUCCESS) {
                     callbacks.remove(id); onError("Giọng hệ thống không đọc được câu này")
                 }
             }
         }
         main.post { if (initDone) job() else pending.add(job) }
     }
+
+    override fun setVolume(v: Float) { volume = v.coerceIn(0f, 1f) }
 
     override fun stop() {
         callbacks.clear()
@@ -104,7 +112,11 @@ class SystemEngine(ctx: Context) : Engine {
 /* ------------------------------------------------------------------ */
 /* Giọng AI chạy trên máy bằng sherpa-onnx (mô hình Piper/VITS)        */
 /* ------------------------------------------------------------------ */
-class SherpaEngine(paths: VoicePaths, private val speaker: Int) : Engine {
+
+/** Mô hình đã nạp + ngôn ngữ espeak dùng để phiên âm (đọc từ siêu dữ liệu của mô hình, ví dụ "vi"). */
+class LoadedVoice(val tts: OfflineTts, val lang: String)
+
+class SherpaEngine(private val ctx: Context, paths: VoicePaths, private val speaker: Int) : Engine {
     // Một luồng tạo âm thanh (nặng), một luồng phát âm thanh, chạy song song:
     // trong lúc câu này đang phát, câu sau đã được tạo sẵn.
     private val synthExec = Executors.newSingleThreadExecutor()
@@ -112,37 +124,63 @@ class SherpaEngine(paths: VoicePaths, private val speaker: Int) : Engine {
     private val cache = ConcurrentHashMap<String, Future<GeneratedAudio>>()
 
     @Volatile private var activeGen = -1
+    @Volatile private var volume = 1f
     private var track: AudioTrack? = null
     private var trackRate = 0
 
     // Nạp mô hình mất khoảng 1 giây, làm ở luồng nền
-    private val tts: Future<OfflineTts> = synthExec.submit(Callable { create(paths) })
+    private val voice: Future<LoadedVoice> = synthExec.submit(Callable { load(ctx, paths) })
 
     companion object {
-        fun create(paths: VoicePaths) =
-        OfflineTts(
-            config = OfflineTtsConfig(
-                model = OfflineTtsModelConfig(
-                    vits = OfflineTtsVitsModelConfig(
-                        model = paths.model,
-                        tokens = paths.tokens,
-                        dataDir = paths.dataDir
-                    ),
-                    numThreads = 2,
-                    debug = false
-                )
-            )
-        )
+        private val EMPTY = GeneratedAudio(FloatArray(0), 0)
 
-        /** Nạp mô hình, đọc thử một câu. Ném lỗi nếu giọng không dùng được. */
-        fun selfTest(paths: VoicePaths) {
-            val tts = create(paths)
+        /** Nạp mô hình. Lỗi được đổi thành câu tiếng Việt dễ hiểu, kèm chi tiết kỹ thuật. */
+        fun load(ctx: Context, paths: VoicePaths): LoadedVoice {
+            Phonemizer.init(ctx)
+            val tts = try {
+                OfflineTts(
+                    config = OfflineTtsConfig(
+                        model = OfflineTtsModelConfig(
+                            vits = OfflineTtsVitsModelConfig(model = paths.model, tokens = paths.tokens),
+                            numThreads = 2,
+                            debug = false,
+                            provider = "cpu"
+                        )
+                    )
+                )
+            } catch (t: Throwable) {
+                val f = java.io.File(paths.model)
+                throw IllegalStateException(
+                    "Không nạp được mô hình giọng (${f.name}, ${f.length() / 1_048_576} MB): ${t.message ?: t.javaClass.simpleName}"
+                )
+            }
+            val lang = (try { tts.lang() } catch (_: Throwable) { "" }).ifBlank { "vi" }
+            return LoadedVoice(tts, lang)
+        }
+
+        /** Tạo âm thanh cho một câu: phiên âm → đưa âm vị vào mô hình. Câu không có gì để đọc trả về EMPTY. */
+        fun generate(ctx: Context, v: LoadedVoice, text: String, sid: Int, speed: Float): GeneratedAudio {
+            val cps = Phonemizer.phonemize(ctx, text, v.lang)
+            if (cps.isEmpty()) return EMPTY
+            val cfg = GenerationConfig(sid = sid, speed = speed, phonemeCodepoints = cps)
+            val a = v.tts.generateWithConfig("", cfg)
+            if (a.sampleRate <= 0 || a.samples.isEmpty()) {
+                val ph = cps.joinToString(" | ") { s -> String(s, 0, s.size) }.take(80)
+                throw IllegalStateException(
+                    "Mô hình không tạo ra âm thanh (ngôn ngữ ${v.lang}, người đọc $sid, âm vị: $ph)"
+                )
+            }
+            return a
+        }
+
+        /** Nạp mô hình, đọc thử một câu. Ném lỗi (kèm nguyên nhân thật) nếu giọng không dùng được. */
+        fun selfTest(ctx: Context, paths: VoicePaths) {
+            val v = load(ctx, paths)
             try {
-                val a = tts.generate(text = "Xin chào", sid = 0, speed = 1f)
-                if (a.sampleRate <= 0 || a.samples.isEmpty())
-                    throw IllegalStateException("Giọng tải về không tạo được âm thanh. Hãy thử tải lại.")
+                val a = generate(ctx, v, "Xin chào", 0, 1f)
+                if (a.samples.isEmpty()) throw IllegalStateException("Bộ phiên âm không trả về âm vị nào cho \"Xin chào\"")
             } finally {
-                tts.release()
+                v.tts.release()
             }
         }
     }
@@ -150,11 +188,16 @@ class SherpaEngine(paths: VoicePaths, private val speaker: Int) : Engine {
     private fun key(text: String, rate: Float) = "$rate|$text"
 
     private fun synth(text: String, rate: Float): Future<GeneratedAudio> =
-        synthExec.submit(Callable { tts.get().generate(text = text, sid = speaker, speed = rate) })
+        synthExec.submit(Callable { generate(ctx, voice.get(), text, speaker, rate) })
 
     override fun prefetch(text: String, rate: Float) {
         if (cache.size > 4) cache.clear()
         cache.getOrPut(key(text, rate)) { synth(text, rate) }
+    }
+
+    override fun setVolume(v: Float) {
+        volume = v.coerceIn(0f, 1f)
+        try { track?.setVolume(volume) } catch (_: Exception) {}
     }
 
     override fun speak(text: String, rate: Float, gen: Int, onDone: () -> Unit, onError: (String) -> Unit) {
@@ -164,18 +207,17 @@ class SherpaEngine(paths: VoicePaths, private val speaker: Int) : Engine {
             try {
                 val audio = fut.get()
                 if (gen != activeGen) return@execute
-                if (audio.sampleRate <= 0 || audio.samples.isEmpty()) {
-                    onError("Giọng AI không tạo được âm thanh. Vào Cài đặt → Giọng đọc, xoá giọng này rồi tải lại.")
-                    return@execute
-                }
+                // Câu không có chữ đọc được (ví dụ "* * *"): bỏ qua, không coi là lỗi
+                if (audio.samples.isEmpty()) { onDone(); return@execute }
                 val t = ensureTrack(audio.sampleRate)
                 if (t.playState != AudioTrack.PLAYSTATE_PLAYING) t.play()
                 write(t, audio.samples, gen)
                 // Nghỉ ngắn giữa hai câu cho tự nhiên
                 if (gen == activeGen) write(t, FloatArray(audio.sampleRate * 12 / 100), gen)
                 if (gen == activeGen) onDone() else { t.pause(); t.flush() }
-            } catch (e: Exception) {
-                if (gen == activeGen) onError(e.message ?: "Lỗi khi tạo giọng đọc")
+            } catch (e: Throwable) {
+                val cause = if (e is java.util.concurrent.ExecutionException) e.cause ?: e else e
+                if (gen == activeGen) onError("Giọng AI lỗi: " + (cause.message ?: cause.javaClass.simpleName))
             }
         }
     }
@@ -210,6 +252,7 @@ class SherpaEngine(paths: VoicePaths, private val speaker: Int) : Engine {
             .setBufferSizeInBytes(max(minBuf, rate)) // khoảng 0,25 giây
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
+        t.setVolume(volume)
         track = t; trackRate = rate
         return t
     }
@@ -224,7 +267,7 @@ class SherpaEngine(paths: VoicePaths, private val speaker: Int) : Engine {
     override fun release() {
         stop()
         playExec.execute { try { track?.release() } catch (_: Exception) {}; track = null }
-        synthExec.execute { try { tts.get().release() } catch (_: Exception) {} }
+        synthExec.execute { try { voice.get().tts.release() } catch (_: Throwable) {} }
         playExec.shutdown(); synthExec.shutdown()
     }
 }

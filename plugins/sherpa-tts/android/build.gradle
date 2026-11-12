@@ -37,6 +37,18 @@ android {
 repositories {
     google()
     mavenCentral()
+    maven { url 'https://jitpack.io' }
+}
+
+// Module app (do Capacitor sinh ra) tải các thư viện của plugin bằng danh sách kho của CHÍNH NÓ,
+// nên phải thêm kho jitpack cho mọi module, chỉ dùng cho thư viện piper-phonemize.
+rootProject.allprojects { p ->
+    p.repositories {
+        maven {
+            url 'https://jitpack.io'
+            content { includeGroupByRegex 'com\\.github\\.csukuangfj.*' }
+        }
+    }
 }
 
 dependencies {
@@ -47,6 +59,11 @@ dependencies {
     implementation 'androidx.media:media:1.7.0'
     // Giải nén gói giọng .tar.bz2 tải về
     implementation 'org.apache.commons:commons-compress:1.27.1'
+    // Phiên âm chữ tiếng Việt thành âm vị (espeak-ng) cho giọng Piper.
+    // Từ sherpa-onnx 2.0.0, thư viện sherpa-onnx đã BỎ espeak-ng: giọng Piper chỉ nhận âm vị
+    // (GenerationConfig.phonemeCodepoints), không tự đọc chữ được nữa. Gói này kèm sẵn
+    // espeak-ng-data trong assets (giống hệt bản trong gói giọng).
+    implementation 'com.github.csukuangfj.piper-phonemize:piper-phonemize:v1.5.9'
     // Thư viện sherpa-onnx: các file .so nằm trong src/main/jniLibs và Tts.kt nằm trong
     // src/main/java/com/k2fsa/sherpa/onnx. Cả hai do scripts/fetch-sherpa.sh tải về.
 }

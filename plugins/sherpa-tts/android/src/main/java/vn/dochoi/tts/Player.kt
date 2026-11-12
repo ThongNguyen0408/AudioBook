@@ -30,6 +30,8 @@ object Player {
     var rate = 1f; private set
     var voiceId = "system"; private set
     var speaker = 0; private set
+    /** Âm lượng giọng đọc 0..1 (nhạc nền có âm lượng riêng, xem Ambient). */
+    var voiceVolume = 1f; private set
 
     private var gen = 0
     private var engine: Engine? = null
@@ -52,6 +54,11 @@ object Player {
         rate = prefs.getFloat("rate", 1f)
         voiceId = prefs.getString("voice", "system") ?: "system"
         speaker = prefs.getInt("speaker", 0)
+        voiceVolume = prefs.getFloat("voiceVolume", 1f)
+        Ambient.configure(
+            prefs.getString("ambType", "off"), prefs.getFloat("ambVolume", 0.35f),
+            prefs.getBoolean("ambAlone", false), preview = false
+        )
         if (voiceId != "system" && !VoiceManager.isInstalled(app, voiceId)) voiceId = "system"
     }
 
@@ -84,13 +91,35 @@ object Player {
     fun nextSentence() { main.post { jumpTo(ch, idx + 1) } }
     fun prevSentence() { main.post { jumpTo(ch, (idx - 1).coerceAtLeast(0)) } }
 
-    fun setOptions(newRate: Float?, newVoice: String?, newSpeaker: Int?) { main.post {
+    fun setOptions(newRate: Float?, newVoice: String?, newSpeaker: Int?, newVolume: Float? = null) { main.post {
+        val restart = newRate != null || newVoice != null || newSpeaker != null
         newRate?.let { rate = it.coerceIn(0.5f, 3f) }
         newVoice?.let { voiceId = it }
         newSpeaker?.let { speaker = it }
-        prefs.edit().putFloat("rate", rate).putString("voice", voiceId).putInt("speaker", speaker).apply()
-        if (playing) { gen++; engine?.stop(); speakCurrent() } // đọc lại câu hiện tại với thiết lập mới
+        newVolume?.let { voiceVolume = it.coerceIn(0f, 1f); engine?.setVolume(voiceVolume) }
+        prefs.edit().putFloat("rate", rate).putString("voice", voiceId).putInt("speaker", speaker)
+            .putFloat("voiceVolume", voiceVolume).apply()
+        // Đổi âm lượng thì không cần đọc lại câu
+        if (playing && restart) { gen++; engine?.stop(); speakCurrent() } // đọc lại câu hiện tại với thiết lập mới
     } }
+
+    /** Chỉnh nhạc nền. preview = phát thử vài giây khi đang dừng đọc để nghe được ngay. */
+    fun setAmbient(type: String?, volume: Float?, alone: Boolean?) { main.post {
+        Ambient.configure(type, volume, alone, preview = !playing)
+        prefs.edit().putString("ambType", Ambient.type).putFloat("ambVolume", Ambient.volume)
+            .putBoolean("ambAlone", Ambient.alone).apply()
+        onChange?.invoke()
+    } }
+
+    fun ambientObject(): JSObject {
+        val o = JSObject()
+        o.put("type", Ambient.type); o.put("volume", Ambient.volume.toDouble()); o.put("alone", Ambient.alone)
+        o.put("voiceVolume", voiceVolume.toDouble())
+        return o
+    }
+
+    /** Đóng hẳn từ thông báo: dừng đọc và tắt nhạc nền. */
+    fun closeAll() { main.post { pauseNow(); Ambient.stopAll(); onChange?.invoke() } }
 
     fun setSleep(minutes: Int, endOfChapter: Boolean) { main.post {
         sleepAt = if (minutes > 0) System.currentTimeMillis() + minutes * 60_000L else 0L
@@ -134,7 +163,8 @@ object Player {
         if (engine == null || key != engineKey) {
             engine?.release()
             val paths = if (voiceId == "system") null else VoiceManager.paths(app, voiceId)
-            engine = if (paths != null) SherpaEngine(paths, speaker) else SystemEngine(app)
+            engine = if (paths != null) SherpaEngine(app, paths, speaker) else SystemEngine(app)
+            engine!!.setVolume(voiceVolume)
             engineKey = key
         }
         return engine!!
@@ -197,6 +227,7 @@ object Player {
     }
 
     private fun emitState() {
+        Ambient.onNarration(playing)
         val o = JSObject(); o.put("playing", playing)
         emit("state", o)
         onChange?.invoke()

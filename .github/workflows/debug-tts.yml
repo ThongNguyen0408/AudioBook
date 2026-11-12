@@ -93,29 +93,19 @@ jobs:
           mkdir nat && (cd nat && unzip -q -o ../sherpa-onnx-native-lib-linux-x64-2.0.0.jar && unzip -q -o ../piper-phonemize-native-lib-linux-x64-1.5.9.jar); find nat -name "*.so*"
           unzip -l sherpa-onnx-jvm-2.0.0.jar | grep -i -E "OfflineTts|GenerationConfig|LibraryUtils|AssetManager" | head
           cat > T.kt <<'KT'
-          import com.k2fsa.sherpa.onnx.*
           import com.github.csukuangfj.piper.phonemize.PiperPhonemize
           fun main(args: Array<String>) {
-              val d = args[0]; val espeak = args[1]
-              val onnx = java.io.File(d).listFiles()!!.first { it.name.endsWith(".onnx") }.path
-              val cfg = OfflineTtsConfig(model = OfflineTtsModelConfig(vits = OfflineTtsVitsModelConfig(model = onnx, tokens = "$d/tokens.txt", dataDir = "$d/espeak-ng-data"), numThreads = 2))
-              val tts = OfflineTts(config = cfg)
-              println("lang=" + tts.lang() + " sr=" + tts.sampleRate())
-              val a = tts.generate("Xin chào", 0, 1f)
-              println("cách cũ: samples=" + a.samples.size + " sr=" + a.sampleRate)
-              println("init espeak " + espeak + " -> " + PiperPhonemize.initializeWithDataDir(espeak))
-              val r = PiperPhonemize.text("Xin chào các bạn, Chương 1.", tts.lang())
-              val cps = Array(r.numSentences) { r.getPhonemes(it) }
-              println("phonemes: " + r.allPhonemesAsStrings)
-              r.close()
-              val b = tts.generateWithConfig("", GenerationConfig(sid = 0, speed = 1f, phonemeCodepoints = cps))
-              println("cách mới: samples=" + b.samples.size + " sr=" + b.sampleRate)
+              println("init " + args[0] + " -> " + PiperPhonemize.initializeWithDataDir(args[0]))
+              for (t in listOf("Xin chào các bạn. Hôm nay trời đẹp.", "Chương 1: Tru Tiên, năm 2024.", "* * *", "…")) {
+                  val r = PiperPhonemize.text(t, "vi")
+                  println("[" + t + "] -> " + r.numSentences + " câu: " + r.allPhonemesAsStrings)
+                  r.close()
+              }
           }
           KT
-          CP=sherpa-onnx-jvm-2.0.0.jar:piper-phonemize-jvm-1.5.9.jar
-          kotlinc T.kt -cp $CP -include-runtime -d t.jar 2>&1 | tail -20
-          LP=$(dirname $(find nat -name "libsherpa-onnx-jni.so" | head -1)):$(dirname $(find nat -name "libpiper-phonemize-jni.so" | head -1))
+          kotlinc T.kt -cp piper-phonemize-jvm-1.5.9.jar -include-runtime -d t.jar 2>&1 | tail -5
+          LP=$(dirname $(find nat -name "libpiper-phonemize-jni.so" | head -1))
           for e in /tmp/m/vits-piper-vi_VN-vais1000-medium/espeak-ng-data /tmp/d/paar/assets/espeak-ng-data; do
             echo "########## espeak data: $e"
-            java -Djava.library.path=$LP -cp t.jar:$CP:sherpa-onnx-native-lib-linux-x64-2.0.0.jar:piper-phonemize-native-lib-linux-x64-1.5.9.jar TKt /tmp/m/vits-piper-vi_VN-vais1000-medium $e 2>&1 | tail -30
+            java -Djava.library.path=$LP -cp t.jar:piper-phonemize-jvm-1.5.9.jar TKt $e 2>&1 | tail -10
           done

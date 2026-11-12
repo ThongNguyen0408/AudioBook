@@ -58,7 +58,9 @@ class PlaybackService : Service() {
     private var lastKey = ""
 
     private val noisyReceiver = object : BroadcastReceiver() {
-        override fun onReceive(c: Context, i: Intent) { if (i.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) Player.pause() }
+        override fun onReceive(c: Context, i: Intent) {
+            if (i.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) { Player.pause(); Ambient.stopAll() }
+        }
     }
 
     override fun onCreate() {
@@ -90,9 +92,9 @@ class PlaybackService : Service() {
             ACTION_TOGGLE -> Player.toggle()
             ACTION_NEXT -> Player.nextSentence()
             ACTION_PREV -> Player.prevSentence()
-            ACTION_CLOSE -> { Player.pause(); stopForegroundCompat(true); stopSelf() }
+            ACTION_CLOSE -> { Player.closeAll(); stopForegroundCompat(true); stopSelf() }
         }
-        if (!Player.playing && intent?.action == null) refresh()
+        if (!Player.playing && intent?.action == null) { lastKey = ""; refresh() }
         return START_NOT_STICKY
     }
 
@@ -100,7 +102,7 @@ class PlaybackService : Service() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         // Vuốt app khỏi danh sách gần đây: nếu đang dừng thì tắt hẳn dịch vụ
-        if (!Player.playing) { stopForegroundCompat(true); stopSelf() }
+        if (!Player.playing && !Ambient.background) { stopForegroundCompat(true); stopSelf() }
     }
 
     override fun onDestroy() {
@@ -130,7 +132,9 @@ class PlaybackService : Service() {
                 .build()
         )
         // Chỉ dựng lại thông báo khi đổi chương hoặc đổi trạng thái, không phải mỗi câu
-        val key = "${Player.bookId}|${Player.ch}|$playing"
+        // Nhạc nền phát một mình (khi dừng đọc) cũng cần giữ dịch vụ chạy nền
+        val active = playing || Ambient.background
+        val key = "${Player.bookId}|${Player.ch}|$playing|$active"
         if (key == lastKey) return
         lastKey = key
         session.setMetadata(
@@ -140,7 +144,7 @@ class PlaybackService : Service() {
                 .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, Player.bookTitle)
                 .build()
         )
-        if (playing) {
+        if (active) {
             requestFocus(); acquireWake()
             startForegroundSafe()
         } else {
@@ -232,7 +236,7 @@ class PlaybackService : Service() {
             )
             .setOnAudioFocusChangeListener { change ->
                 if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
-                    Player.pause()
+                    Player.pause(); Ambient.stopAll()
                     if (change == AudioManager.AUDIOFOCUS_LOSS) abandonFocus()
                 }
             }
