@@ -1,0 +1,13 @@
+name: Debug Drive
+on:
+  push:
+    branches: ['debug/drive']
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: npm init -y >/dev/null && npm i jsdom@24 --no-save
+      - run: node ci-debug/check-drive.mjs

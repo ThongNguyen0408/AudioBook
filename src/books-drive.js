@@ -101,7 +101,7 @@ export function parseFolderHtml(html) {
 
 /* ---------- Tên tệp → tên sách / tác giả / dịch giả ---------- */
 
-export const SUPPORTED = ['epub', 'pdf', 'docx', 'txt', 'md', 'markdown'];
+export const SUPPORTED = ['epub', 'pdf', 'docx', 'txt', 'md', 'markdown', 'mobi', 'prc', 'azw', 'azw3'];
 const MIME_EXT = {
   'application/epub+zip': 'epub', 'application/pdf': 'pdf', 'text/plain': 'txt', 'text/markdown': 'md',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx'
@@ -133,39 +133,41 @@ const looksLikeName = s => {
 };
 
 /**
- * Đoán tên sách, tác giả, dịch giả từ tên tệp.
- * Hỗ trợ: "Tác giả - Tên sách.epub", "Tên sách - Tác giả.epub", "Tên sách (Tác giả).epub",
- *         thêm "(Dịch: X)" / "[dịch giả X]" / "- X dịch". Thứ tự mặc định khi không đoán được: `order`.
- * @param {'author-title'|'title-author'} order
+ * Tách tên sách, tác giả, dịch giả từ tên tệp theo quy ước của kho:
+ *   "Tên sách - Tác giả.epub"
+ *   "Tên sách - Tác giả & Dịch giả (dịch).epub"
+ *   "Tên sách - Tập 1 - Tác giả & Dịch giả (dịch).epub"   (phần cuối là tác giả, phần trước là tên sách)
+ *   "Tên sách - Tác giả - GTĐ.epub"                        (mã nhóm làm sách viết hoa ở cuối bị bỏ)
+ *   "Tên sách (AI Dich) - Tác giả.epub"                    (dịch giả = "AI")
+ * order = 'author-title' nếu kho đặt tên kiểu "Tác giả - Tên sách".
+ * @param {'title-author'|'author-title'} order
  */
-export function parseBookName(fileName, order = 'author-title') {
+export function parseBookName(fileName, order = 'title-author') {
   let s = String(fileName || '').replace(/\.[a-z0-9]{2,8}$/i, '');
   s = s.replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim();
   let translator = '';
-  // Dịch giả
-  const tr = s.match(/[([]\s*(?:người dịch|dịch giả|dịch|translated by|trans\.?)\s*[:\-]?\s*([^)\]]+)[)\]]/i)
-    || s.match(/\s[-–]\s*([^-–]+?)\s+dịch\s*$/i)
-    || s.match(/\s[-–]\s*(?:dịch giả|người dịch|dịch)\s*[:\-]?\s*([^-–]+)$/i);
-  if (tr) { translator = tr[1].trim(); s = s.replace(tr[0], '').trim(); }
-  // Bỏ chú thích thừa: [Full], (Full), (bản đẹp), (1)…
-  s = s.replace(/\s*[([](full|hoàn|hoàn thành|bản đẹp|ebook|epub|pdf|prc|azw3|\d{1,3})[)\]]\s*/gi, ' ').trim();
+  // "(AI Dich)" / "(AI dịch)"
+  const ai = s.match(/\s*[([]\s*AI\s*d[iị]ch\s*[)\]]/i);
+  if (ai) { translator = 'AI'; s = s.replace(ai[0], '').trim(); }
+  // Ghi chú thừa: (Full), [Hoàn], (bản đẹp)…
+  s = s.replace(/\s*[([](full|hoàn|hoàn thành|bản đẹp|ebook|epub|pdf|prc|mobi|azw3)[)\]]\s*/gi, ' ').trim();
 
-  let title = s, author = '';
-  const paren = s.match(/^(.+?)\s*\(([^()]+)\)\s*$/);
-  const parts = s.split(/\s+[-–—]\s+/).map(x => x.trim()).filter(Boolean);
-  if (parts.length >= 2) {
-    const a = parts[0], b = parts.slice(1).join(' - ');
-    let sa = looksLikeName(a), sb = looksLikeName(b);
-    // Tên nước ngoài (không dấu) đứng cạnh tên sách tiếng Việt (có dấu): phần không dấu là tác giả
-    if (VN_MARKS.test(a) !== VN_MARKS.test(b)) { if (VN_MARKS.test(a)) sb += 1; else sa += 1; }
-    if (sa > sb) { author = a; title = b; }
-    else if (sb > sa) { author = b; title = a; }
-    else if (order === 'title-author') { title = a; author = b; }
-    else { author = a; title = b; }
-  } else if (paren && looksLikeName(paren[2]) >= 1) {
-    title = paren[1].trim(); author = paren[2].trim();
+  let parts = s.split(/\s+[-–—]\s+/).map(x => x.trim()).filter(Boolean);
+  // Bỏ phần cuối là "Full" hoặc mã viết hoa ngắn (GTĐ, TVE…)
+  const junk = x => /^(full|hoàn|hoàn thành)$/i.test(x) || /^[A-ZĐ]{2,5}$/u.test(x);
+  while (parts.length > 1 && junk(parts[parts.length - 1])) parts.pop();
+  if (order === 'author-title') parts = parts.length > 1 ? [...parts.slice(1), parts[0]] : parts;
+
+  let title = parts[0] || s, author = '';
+  if (parts.length > 1) { author = parts[parts.length - 1]; title = parts.slice(0, -1).join(' - '); }
+  // "Tác giả & Dịch giả (dịch)" / "Tác giả, Dịch giả dịch"
+  const tr = author.match(/^(.*?)\s*[&,]\s*(.+?)\s*(?:\(\s*(?:dịch|dich)\s*\)|\s(?:dịch|dich))\s*$/i);
+  if (tr) { author = tr[1].trim(); translator = tr[2].trim(); }
+  else {
+    const t2 = author.match(/^(.*?)\s*[([]\s*(?:dịch giả|người dịch|dịch)\s*[:\-]?\s*([^)\]]+)[)\]]\s*$/i);
+    if (t2) { author = t2[1].trim(); translator = t2[2].trim(); }
   }
-  return { title: title || s || 'Không tên', author, translator };
+  return { title: title || 'Không tên', author, translator };
 }
 
 /** 2412345 → "2,3 MB" (kiểu viết Việt Nam). */

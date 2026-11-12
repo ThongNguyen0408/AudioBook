@@ -30,11 +30,17 @@ const isNative = Capacitor.isNativePlatform();
 const mock = (() => { try { return /[?&]mock-catalog\b/.test(location.search) || LS.get('catalogMock', false); } catch { return false; } })();
 
 /* ---------- Cấu hình ---------- */
-export const cfg = Object.assign({ folder: DEFAULT_FOLDER, order: 'author-title' }, LS.get('catalogCfg', {}));
+export const cfg = Object.assign(
+  { folder: DEFAULT_FOLDER, order: 'title-author', skip: 'kindaichi|manga|truyện tranh|comic' },
+  LS.get('catalogCfg', {})
+);
+// Kho của bạn đặt tên "Tên sách - Tác giả": chuyển cấu hình cũ (mặc định trước đây là ngược lại) một lần
+if (!cfg.v2) { cfg.order = 'title-author'; cfg.v2 = true; LS.set('catalogCfg', cfg); }
 const saveCfg = () => LS.set('catalogCfg', cfg);
 
 /* ---------- Trạng thái ---------- */
-let cache = LS.get('catalog', null);           // { folder, at, items: [...] }
+let cache = LS.get('catalog', null);           // { v, folder, at, items: [...] }
+if (cache && cache.v !== 2) cache = null;      // danh sách lưu từ bản cũ (đọc tên kiểu khác, chưa có MOBI) → đọc lại
 const sizes = LS.get('catalogSizes', {});      // { fileId: bytes }
 let st = { state: cache?.items?.length ? 'ok' : 'loading', message: '' };
 let refreshing = null;
@@ -73,11 +79,21 @@ async function crawl(rootId) {
   const root = await fetchFolder(rootId);
   if (root.kind !== 'folder') return { kind: root.kind, status: root.status, items: [] };
   const items = [];
-  const addFiles = (files, genre) => {
+  const dup = new Set();
+  const fold = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/\s+/g, ' ').trim();
+  let skipRe = null;
+  try { skipRe = cfg.skip ? new RegExp(cfg.skip, 'i') : null; } catch {}
+  // Thư mục truyện tranh (có .cbz/.cbr, hoặc tên khớp danh sách bỏ qua) không có chữ để đọc → bỏ qua
+  const isComics = (name, files) => (skipRe && skipRe.test(name)) || files.some(f => /\.(cbz|cbr|cb7|cbt)$/i.test(f.name));
+  const addFiles = (files, genre, folderAuthor = '') => {
     for (const f of files) {
       const ext = fileExt(f.name, f.mime);
       if (!SUPPORTED.includes(ext)) continue;
       const n = parseBookName(f.name, cfg.order);
+      if (!n.author && folderAuthor) n.author = folderAuthor;   // vd. Trinh thám / Agatha Christie / Tên sách.epub
+      const key = fold(n.title) + '|' + fold(n.author);
+      if (dup.has(key)) continue;                               // cùng một cuốn tải lên 2 lần
+      dup.add(key);
       items.push({ id: f.id, fileName: f.name, ext, format: ext.toUpperCase(), genre, modified: f.modified, ...n });
     }
   };
@@ -90,8 +106,8 @@ async function crawl(rootId) {
     seen.add(f.id);
     try {
       const sub = await fetchFolder(f.id);
-      if (sub.kind !== 'folder') continue;
-      addFiles(sub.files, f.genre);
+      if (sub.kind !== 'folder' || isComics(f.name, sub.files)) continue;
+      addFiles(sub.files, f.genre, f.depth > 1 ? f.name : '');
       if (f.depth < MAX_DEPTH) for (const s of sub.folders) queue.push({ ...s, genre: f.genre, depth: f.depth + 1 });
     } catch (e) { console.warn('Không đọc được thư mục con', f.name, e); }
   }
@@ -136,7 +152,7 @@ function refresh() {
       if (r.kind === 'private') { setState('private', PRIVATE_MSG); return; }
       if (r.kind === 'notfound') { setState('error', 'Không tìm thấy thư mục này trên Google Drive. Kiểm tra lại đường link.'); return; }
       if (r.kind !== 'folder') { setState('error', `Không đọc được trang Google Drive (mã ${r.status || '?'}). Có thể Google đã đổi giao diện.`); return; }
-      cache = { folder, title: r.title, at: Date.now(), items: r.items };
+      cache = { v: 2, folder, title: r.title, at: Date.now(), items: r.items };
       LS.set('catalog', cache);
       setState('ok', r.items.length ? '' : 'Thư mục chưa có sách nào (EPUB, PDF, DOCX, TXT).');
       fillSizes();

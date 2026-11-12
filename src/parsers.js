@@ -296,6 +296,100 @@ export async function parseDocx(buf, fname) {
   return { title: fname, format: 'DOCX', chapters };
 }
 
+/* ---------- MOBI / PRC / AZW (Kindle) ----------
+ * Cấu trúc: PalmDB (danh sách bản ghi) → bản ghi 0 chứa đầu PalmDOC + MOBI (+ EXTH: tác giả, ảnh bìa)
+ * → các bản ghi chữ (HTML), thường nén kiểu PalmDOC (LZ77 đơn giản). Không đọc được sách có DRM
+ * hoặc nén kiểu HUFF/CDIC (hiếm gặp). */
+function palmdocDecompress(src) {
+  const out = [];
+  for (let i = 0; i < src.length;) {
+    const c = src[i++];
+    if (c >= 1 && c <= 8) { for (let k = 0; k < c && i < src.length; k++) out.push(src[i++]); }
+    else if (c <= 0x7f) out.push(c);
+    else if (c >= 0xc0) { out.push(0x20, c ^ 0x80); }
+    else {
+      const pair = ((c << 8) | src[i++]) & 0x3fff;
+      const dist = pair >> 3, len = (pair & 7) + 3;
+      for (let k = 0; k < len; k++) out.push(out[out.length - dist]);
+    }
+  }
+  return Uint8Array.from(out);
+}
+/** Độ dài phần "đuôi" thêm vào cuối mỗi bản ghi chữ (theo cờ extra data flags). */
+function trailingSize(rec, flags) {
+  const entry = end => { let num = 0; for (let i = Math.max(0, end - 4); i < end; i++) { const v = rec[i]; if (v & 0x80) num = 0; num = (num << 7) | (v & 0x7f); } return num; };
+  let num = 0;
+  for (let f = flags >> 1; f; f >>= 1) if (f & 1) num += entry(rec.length - num);
+  if (flags & 1) num += (rec[rec.length - num - 1] & 3) + 1;
+  return num;
+}
+export async function parseMobi(buf, fname) {
+  const u8 = new Uint8Array(buf), dv = new DataView(buf);
+  const nRec = dv.getUint16(76);
+  const recOff = i => dv.getUint32(78 + i * 8);
+  const rec = i => u8.subarray(recOff(i), i + 1 < nRec ? recOff(i + 1) : u8.length);
+  const r0 = recOff(0);
+  const compression = dv.getUint16(r0), textRecs = dv.getUint16(r0 + 8), encryption = dv.getUint16(r0 + 12);
+  if (encryption) throw new Error('Sách Kindle này có khoá bản quyền (DRM) nên không đọc được.');
+  if (compression === 17480) throw new Error('Sách Kindle này nén kiểu HUFF/CDIC, app chưa đọc được. Hãy chuyển sang EPUB (vd. bằng Calibre).');
+  const isMobi = String.fromCharCode(...u8.subarray(r0 + 16, r0 + 20)) === 'MOBI';
+  const mh = isMobi ? dv.getUint32(r0 + 20) : 0;
+  const enc = isMobi && dv.getUint32(r0 + 28) === 65001 ? 'utf-8' : 'windows-1252';
+  const dec = new TextDecoder(enc);
+  const extraFlags = isMobi && mh >= 0xE4 ? dv.getUint16(r0 + 16 + 0xF2) : 0;
+
+  // Tên sách, tác giả, ảnh bìa
+  let title = fname, author = '', cover = null;
+  if (isMobi) {
+    const nOff = dv.getUint32(r0 + 84), nLen = dv.getUint32(r0 + 88);
+    if (nLen) title = dec.decode(u8.subarray(r0 + nOff, r0 + nOff + nLen)) || fname;
+    const firstImg = dv.getUint32(r0 + 108);
+    if (dv.getUint32(r0 + 128) & 0x40) {
+      let p = r0 + 16 + mh;
+      if (String.fromCharCode(...u8.subarray(p, p + 4)) === 'EXTH') {
+        const count = dv.getUint32(p + 8); p += 12;
+        let coverOff = -1;
+        for (let k = 0; k < count; k++) {
+          const type = dv.getUint32(p), len = dv.getUint32(p + 4), data = u8.subarray(p + 8, p + len);
+          if (type === 100 && !author) author = dec.decode(data);
+          if (type === 503) title = dec.decode(data) || title;
+          if (type === 201 && data.length >= 4) coverOff = new DataView(data.buffer, data.byteOffset, 4).getUint32(0);
+          p += len;
+        }
+        if (coverOff >= 0 && firstImg + coverOff < nRec) {
+          try { cover = await shrinkImage(new Blob([rec(firstImg + coverOff)])); } catch {}
+        }
+      }
+    }
+  }
+
+  // Ghép chữ từ các bản ghi
+  const parts = [];
+  for (let i = 1; i <= textRecs && i < nRec; i++) {
+    statusCb(`Đang đọc sách Kindle… ${i}/${textRecs}`);
+    let r = rec(i);
+    if (extraFlags) r = r.subarray(0, r.length - trailingSize(r, extraFlags));
+    parts.push(compression === 2 ? palmdocDecompress(r) : r);
+  }
+  const all = new Uint8Array(parts.reduce((a, p) => a + p.length, 0));
+  let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
+  const html = dec.decode(all).replace(/<mbp:pagebreak\s*\/?>/gi, '<hr class="pb">');
+
+  // Chia chương: theo thẻ tiêu đề, hoặc theo dòng "Chương 1…"
+  const d = new DOMParser().parseFromString('<body>' + html + '</body>', 'text/html');
+  const chapters = []; let cur = { title: '', paras: [] };
+  const push = () => { if (cur.paras.length) chapters.push(cur); };
+  for (const el of d.body.querySelectorAll('h1,h2,h3,p,div,blockquote,li')) {
+    if (el.querySelector('p,div,h1,h2,h3,blockquote,li')) continue; // chỉ lấy khối lá
+    const t = norm(el.textContent); if (!t) continue;
+    if ((/^h[1-3]$/i.test(el.tagName) || HEAD.test(t)) && t.length < 120) { push(); cur = { title: t, paras: [] }; }
+    else cur.paras.push(t);
+  }
+  push();
+  if (!chapters.length) { const paras = []; collect(d.body, paras); chapters.push({ title: '', paras }); }
+  return { title, author, format: 'MOBI', chapters, cover };
+}
+
 /* ---------- Điểm vào chung ---------- */
 export async function parseFile(file) {
   const ext = (file.name.split('.').pop() || '').toLowerCase();
@@ -304,6 +398,7 @@ export async function parseFile(file) {
   if (ext === 'epub') return parseEpub(buf, name);
   if (ext === 'pdf') return parsePdf(buf, name);
   if (ext === 'docx') return parseDocx(buf, name);
+  if (['mobi', 'prc', 'azw', 'azw3'].includes(ext)) return parseMobi(buf, name);
   if (['txt', 'text', 'md', 'markdown'].includes(ext)) return parsePlain(decodeText(buf), name, ext === 'md' || ext === 'markdown');
-  throw new Error(`Chưa đọc được tệp .${ext}. Hãy dùng EPUB, PDF, DOCX, TXT hoặc MD.`);
+  throw new Error(`Chưa đọc được tệp .${ext}. Hãy dùng EPUB, PDF, DOCX, MOBI, TXT hoặc MD.`);
 }
