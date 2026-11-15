@@ -144,7 +144,9 @@ class NanoModel(ctx: Context, dir: File) {
      * Một đoạn chữ ngắn (dưới ~15 giây đọc) → âm thanh 24 kHz.
      * steps: số bước Euler (16 = đẹp nhất, 8 = nhanh gấp đôi); cfg: mức bám theo chữ; sway: lệch lịch lấy mẫu.
      */
-    fun infer(text: String, voice: NanoVoice, speed: Float, steps: Int = STEPS, cfg: Float = 3f, sway: Float = -1f): FloatArray {
+    fun infer(text: String, voice: NanoVoice, speed: Float, steps: Int, cfg: Float = 3f): FloatArray {
+        // Lịch lấy mẫu như tác giả khuyên: 16 bước chia đều, 8 bước thì lệch về đầu (sway = -1)
+        val sway = if (steps >= 16) 0f else -1f
         val phones = g2p.phonemize(text)
         val ids = encode(phones)
         if (ids.size <= 2) return FloatArray(0)
@@ -209,8 +211,6 @@ class NanoModel(ctx: Context, dir: File) {
 
     companion object {
         const val SAMPLE_RATE = 24_000
-        /** Số bước lấy mẫu trên điện thoại: 8 bước nhanh gấp đôi 16 bước, chất lượng giảm nhẹ. */
-        const val STEPS = 8
         private const val LATENT = 144L
         private const val MAX_CHUNK_SECONDS = 15.0
 
@@ -285,7 +285,9 @@ class NanoEngine(private val ctx: Context, private val dir: File, private val sp
     // Nạp 4 đồ thị ONNX (~280 MB) mất vài giây, làm ở luồng nền
     private val model: Future<NanoModel> = synthExec.submit(Callable { NanoModel(ctx, dir) })
 
-    override fun synthesize(text: String, rate: Float): GeneratedAudio = generate(model.get(), text, speaker, rate)
+    private val steps = VoiceManager.nanoSteps(ctx)
+
+    override fun synthesize(text: String, rate: Float): GeneratedAudio = generate(model.get(), text, speaker, rate, steps)
     override fun releaseModel() { model.get().close() }
 
     companion object {
@@ -318,11 +320,11 @@ class NanoEngine(private val ctx: Context, private val dir: File, private val sp
             return out
         }
 
-        fun generate(m: NanoModel, text: String, sid: Int, speed: Float): GeneratedAudio {
+        fun generate(m: NanoModel, text: String, sid: Int, speed: Float, steps: Int): GeneratedAudio {
             val clean = text.replace(DECOR, " ").replace(Regex("\\s+"), " ").trim()
             if (clean.none { it.isLetterOrDigit() }) return EMPTY
             val voice = m.voices[sid.coerceIn(0, m.voices.size - 1)]
-            val wavs = pieces(clean).map { m.infer(it, voice, speed) }.filter { it.isNotEmpty() }
+            val wavs = pieces(clean).map { m.infer(it, voice, speed, steps) }.filter { it.isNotEmpty() }
             if (wavs.isEmpty()) return EMPTY
             if (wavs.size == 1) return GeneratedAudio(wavs[0], NanoModel.SAMPLE_RATE)
             val gap = NanoModel.SAMPLE_RATE * 18 / 100
@@ -332,12 +334,13 @@ class NanoEngine(private val ctx: Context, private val dir: File, private val sp
             return GeneratedAudio(out, NanoModel.SAMPLE_RATE)
         }
 
-        /** Nạp mô hình và đọc thử một câu; trả về tỉ lệ thời gian tạo / thời lượng âm thanh. */
+        /** Nạp mô hình và đọc thử một câu ở mức 16 bước; trả về tỉ lệ thời gian tạo / thời lượng âm thanh. */
         fun selfTest(ctx: Context, dir: File): Float {
             val m = NanoModel(ctx, dir)
             try {
+                generate(m, "Xin chào.", 0, 1f, 2)   // chạy đà: lần chạy đầu của ONNX Runtime luôn chậm hơn
                 val t0 = System.nanoTime()
-                val a = generate(m, "Xin chào, đây là giọng đọc mới của bạn.", 0, 1f)
+                val a = generate(m, "Xin chào, đây là giọng đọc mới của bạn. Chúc bạn nghe sách vui vẻ.", 0, 1f, 16)
                 if (a.samples.isEmpty()) throw IllegalStateException("Mô hình không tạo ra âm thanh cho câu thử")
                 val took = (System.nanoTime() - t0) / 1e9f
                 return took / (a.samples.size.toFloat() / NanoModel.SAMPLE_RATE)

@@ -50,10 +50,10 @@ object VoiceManager {
         "https://raw.githubusercontent.com/pnnbao97/sea-g2p/e825173f235d08ea19315b2b279fb11153b44cea/python/sea_g2p/sea_g2p.bin"
 
     /**
-     * Giọng đang được bật cho người dùng. TẠM THỜI để trống: app chỉ còn giọng có sẵn của Android.
-     * Muốn bật lại một giọng, thêm id của nó vào đây (ví dụ NANO_ID hoặc "vits-piper-vi_VN-vais1000-medium").
+     * Giọng đang được bật cho người dùng: ngoài giọng có sẵn của Android chỉ có Thục Đoan.
+     * Các giọng Piper tạm ẩn; muốn bật lại, thêm id của chúng vào đây (ví dụ "vits-piper-vi_VN-vais1000-medium").
      */
-    private val VISIBLE: Set<String> = emptySet()
+    private val VISIBLE: Set<String> = setOf(NANO_ID)
 
     /** Danh sách giọng hiện cho người dùng. */
     val CATALOG: List<VoiceInfo> get() = ALL.filter { it.id in VISIBLE }
@@ -79,10 +79,11 @@ object VoiceManager {
             "Rất nhẹ, có 65 người đọc khác nhau để chọn.", speakers = 65
         ),
         VoiceInfo(
-            NANO_ID, "VieNeu Nano · giọng miền Nam (thử nghiệm)",
-            "Giọng miền Nam tự nhiên hơn, tự đọc số, ngày tháng và từ tiếng Anh. Rất nặng: tải khoảng 345 MB, " +
-                "cần máy mạnh; máy yếu sẽ bị ngắt quãng giữa các câu.",
-            speakers = 2, kind = "nano", speakerNames = listOf("Adam (nam)", "Ái Hân (nữ)"), downloadMb = 345
+            NANO_ID, "Thục Đoan",
+            "Giọng nữ miền Nam, phong cách kể chuyện (VieNeu-TTS Nano). Tự đọc số, ngày tháng và từ tiếng Anh. " +
+                "Nặng: tải khoảng 345 MB và cần máy khá mạnh.",
+            // Tệp giọng đóng sẵn còn có Adam (1) và Ái Hân (2); hiện chỉ bật Thục Đoan (0)
+            speakers = 1, kind = "nano", downloadMb = 345
         )
     )
 
@@ -240,16 +241,26 @@ object VoiceManager {
         val d = nanoDir(ctx) ?: throw IOException("Gói giọng tải về thiếu tệp cần thiết")
         progress(-1, -1) // đang đọc thử giọng
         try {
-            val rtf = NanoEngine.selfTest(ctx, d)
+            val rtf = NanoEngine.selfTest(ctx, d)   // đo ở mức chất lượng cao (16 bước)
             File(dir, OK_MARK).writeText("%.2f".format(java.util.Locale.US, rtf))
         } catch (t: Throwable) {
             throw IOException("Giọng tải về chưa đọc thử được. ${t.message ?: t.javaClass.simpleName}", t)
         }
     }
 
-    /** Tốc độ đo được lúc đọc thử giọng Nano: thời gian tạo / thời lượng âm thanh (dưới 1 là kịp đọc liền mạch). 0 nếu chưa đo. */
+    /**
+     * Tốc độ đo được lúc đọc thử giọng Nano ở mức 16 bước: thời gian tạo / thời lượng âm thanh
+     * (dưới 1 là kịp đọc liền mạch). 0 nếu chưa đo.
+     */
     fun nanoSpeed(ctx: Context): Float =
         try { File(File(root(ctx), NANO_ID), OK_MARK).readText().trim().toFloat().takeIf { it < 100f } ?: 0f } catch (_: Exception) { 0f }
+
+    /**
+     * Số bước lấy mẫu dùng trên máy này: 16 bước (chất lượng cao) nếu máy đủ nhanh để đọc liền mạch,
+     * ngược lại 8 bước (nhanh gấp đôi, chất lượng giảm nhẹ).
+     */
+    fun nanoSteps(ctx: Context): Int { val s = nanoSpeed(ctx); return if (s > 0f && s <= NANO_FAST_ENOUGH) 16 else 8 }
+    const val NANO_FAST_ENOUGH = 0.85f
 
     private fun downloadFresh(ctx: Context, id: String, progress: (Long, Long) -> Unit) {
         val root = root(ctx)

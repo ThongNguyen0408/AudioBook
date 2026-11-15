@@ -57,8 +57,10 @@ async function renderVoices() {
     const names = v.speakerNames || [];
     // Tốc độ đo trên chính máy này lúc đọc thử: dưới 1 là kịp đọc liền mạch
     const speed = v.installed && v.speed > 0
-      ? `<p class="hint">Trên máy này: tạo 1 giây giọng đọc mất ${v.speed.toFixed(1).replace('.', ',')} giây. ${
-          v.speed < 0.8 ? 'Đọc liền mạch được.' : v.speed < 1.2 ? 'Sát ngưỡng, có thể hơi ngắt giữa các câu.' : 'Máy này chậm với giọng này, sẽ bị ngắt giữa các câu.'}</p>` : '';
+      ? `<p class="hint">Trên máy này, ở mức chất lượng cao, tạo 1 giây giọng đọc mất ${v.speed.toFixed(2).replace('.', ',')} giây. ${
+          v.speed <= 0.85 ? 'Máy đủ nhanh: app dùng mức chất lượng cao.'
+          : v.speed <= 1.7 ? 'Chưa đủ nhanh để đọc liền mạch, nên app dùng mức nhanh (chất lượng giảm nhẹ).'
+          : 'Máy này chậm với giọng này: dù dùng mức nhanh vẫn có thể bị ngắt giữa các câu.'}</p>` : '';
     const speaker = sel && names.length > 1
       ? `<label class="lbl" for="spkSel">Người đọc</label>
          <select id="spkSel">${names.map((n, i) => `<option value="${i}"${i === r.speaker ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`
