@@ -12,7 +12,7 @@ JNI=plugins/sherpa-tts/android/src/main/jniLibs
 ABIS="${SHERPA_ABIS:-arm64-v8a armeabi-v7a}"
 API=23
 
-HASH="$( (echo "$SEA_REV"; cat "$CRATE/Cargo.toml" "$CRATE/src/lib.rs") | sha256sum | cut -c1-16)"
+HASH="$( (echo "$SEA_REV-v2"; cat "$CRATE/Cargo.toml" "$CRATE/src/lib.rs") | sha256sum | cut -c1-16)"
 ok=1
 for abi in $ABIS; do
   [ -f "$JNI/$abi/libseag2p_jni.so" ] && [ "$(cat "$JNI/$abi/.seag2p" 2>/dev/null)" = "$HASH" ] || ok=0
@@ -29,6 +29,13 @@ if [ "$(cat "$SRC/.rev" 2>/dev/null)" != "$SEA_REV" ]; then
   git -C "$SRC" sparse-checkout set --no-cone '/Cargo.toml' '/Cargo.lock' '/src/' '/build.rs' '/LICENSE'
   git -C "$SRC" checkout -q FETCH_HEAD
   rm -rf "$SRC/.git"
+  # Ba bảng từ rất lớn (hàng chục nghìn mục) viết dạng mảng-theo-giá-trị: rustc/LLVM cho ARM mất hơn 15 phút
+  # để dịch. Đổi thành tham chiếu tới mảng hằng (nằm thẳng trong vùng dữ liệu chỉ đọc), kết quả chạy y hệt.
+  for f in lang/vi/vi_bigrams.rs lang/vi/vi_top_syllables.rs lang/en/top_words.rs; do
+    grep -q '^    \[$' "$SRC/src/$f" && grep -q '^    \]\.into_iter()\.collect()$' "$SRC/src/$f" \
+      || { echo "Không vá được $f: mã nguồn sea-g2p đã đổi dạng." >&2; exit 1; }
+    sed -i -e 's/^    \[$/    (\&[/' -e "s/^    \\]\\.into_iter()\\.collect()\$/    ] as \&[\&'static str]).iter().copied().collect()/" "$SRC/src/$f"
+  done
   echo "$SEA_REV" > "$SRC/.rev"
 fi
 
