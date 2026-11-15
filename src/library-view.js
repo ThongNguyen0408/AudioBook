@@ -4,7 +4,7 @@
 // Kho sách trực tuyến lấy qua app.catalog (vùng TÍNH NĂNG SÁCH), thống kê qua app.stats, sổ tay qua app.openNotebook.
 
 import { app, R, APP_NAME, versionLabel } from './core.js';
-import { $, toast, sheet, initSheet, fmtSize, ago } from './ui.js';
+import { $, toast, sheet, closeSheet, initSheet, fmtSize, ago } from './ui.js';
 import { esc } from './text.js';
 import { store, LS } from './store.js';
 
@@ -124,6 +124,7 @@ async function renderLibrary() {
   // Sách đang nạp trong trình đọc đã bị xoá → dừng và bỏ nạp
   if (R.meta && !raw.some(b => b.id === R.meta.id)) { if (R.playing) app.player?.pause(); R.meta = null; R.content = null; R.prep = []; }
   allBooks = LIVE(raw);
+  app.shelves?.prune(raw.map(b => b.id)); // bỏ khỏi kệ những cuốn đã bị xoá
   renderHome(allBooks);
   renderShelf(allBooks);
   renderStudioList(allBooks);
@@ -164,12 +165,39 @@ function readCard(m) {
   </article>`;
 }
 
+const STATUS_LBL = { new: 'Chưa đọc', reading: 'Đang đọc', done: 'Đã xong' };
+const statusOf = m => app.bookStatus?.(m) || (m.lastOpened ? 'reading' : 'new');
+/** Nhãn ngắn dưới bìa: "Mới", "45%", "Đã xong". */
+function progLabel(m) {
+  const st = statusOf(m);
+  return st === 'done' ? 'Đã xong' : st === 'new' ? 'Mới' : pctOf(m) + '%';
+}
+/** Thanh tiến độ mảnh nằm ở mép dưới bìa (chỉ khi đang đọc). */
+const coverProg = m => statusOf(m) === 'reading' ? `<span class="cv-prog"><i style="width:${Math.max(3, pctOf(m))}%"></i></span>` : '';
+const selMark = id => sel ? `<span class="sel-tick${sel.has(id) ? ' on' : ''}" aria-hidden="true"><svg class="ic"><use href="#i-check"/></svg></span>` : '';
+
 function bookTile(m, i = 0) {
-  const pct = pctOf(m);
-  return `<article class="book" style="animation-delay:${Math.min(i, 12) * 25}ms">${coverHTML(m)}
-    <div class="b-row"><span class="${m.lastOpened && pct > 0 && pct < 99 ? 'on' : ''}">${m.lastOpened ? pct + '%' : 'Mới'}</span>
+  const st = statusOf(m);
+  return `<article class="book${sel?.has(m.id) ? ' picked' : ''}" data-id="${m.id}" style="animation-delay:${Math.min(i, 12) * 25}ms">${
+    coverHTML(m).replace(/<\/button>$/, coverProg(m) + selMark(m.id) + '</button>')}
+    <div class="b-row"><span class="${st === 'reading' ? 'on' : st === 'done' ? 'ok' : ''}">${progLabel(m)}</span>
       <button class="more" type="button" data-menu="book" data-id="${m.id}" aria-label="Tuỳ chọn cho ${esc(m.title)}"><svg class="ic"><use href="#i-more"/></svg></button></div>
     <h3 class="b-title">${esc(m.title)}</h3><p class="b-sub">${esc(subLine(m))}</p>
+  </article>`;
+}
+/** Dòng sách ở chế độ xem danh sách: bìa nhỏ, tên, tác giả, thanh tiến độ, thông tin phụ. */
+function bookRow(m, i = 0) {
+  const st = statusOf(m), pct = pctOf(m);
+  const bits = [st === 'reading' ? `${pct}%` : STATUS_LBL[st], m.lastOpened ? ago(m.lastOpened) : `thêm ${ago(m.added)}`,
+    m.format, m.sizeBytes ? fmtSize(m.sizeBytes) : ''].filter(Boolean);
+  return `<article class="lrow${sel?.has(m.id) ? ' picked' : ''}" data-id="${m.id}" style="animation-delay:${Math.min(i, 14) * 18}ms">
+    <button class="lrow-main" type="button" data-open="${m.id}" aria-label="Mở ${esc(m.title)}">
+      <span class="lrow-cv">${coverArt(m, 'sm')}${selMark(m.id)}</span>
+      <span class="lrow-b"><b>${esc(m.title)}</b><small>${esc(subLine(m))}</small>
+        ${st === 'reading' ? `<span class="bar"><i style="width:${Math.max(2, pct)}%"></i></span>` : ''}
+        <small class="lrow-m${st === 'done' ? ' ok' : ''}">${esc(bits.join(' · '))}</small></span>
+    </button>
+    <button class="more" type="button" data-menu="book" data-id="${m.id}" aria-label="Tuỳ chọn cho ${esc(m.title)}"><svg class="ic"><use href="#i-more"/></svg></button>
   </article>`;
 }
 
@@ -200,23 +228,190 @@ function renderHome(all) {
 }
 
 /* ---------- Thư viện ---------- */
+let sel = null; // Set mã sách đang chọn (chế độ chọn nhiều), null = không chọn
+
 function renderShelf(all) {
-  const lib = app.lib || { q: '', f: 'all', sort: 'recent' };
+  const lib = app.lib || { q: '', f: 'all', sort: 'recent', view: 'grid' };
   const books = app.shelfView ? app.shelfView(all) : all;
-  $('#shelfCount').textContent = all.length ? all.length + ' cuốn' : '';
-  $('#searchIn').value = lib.q; $('#sortSel').value = lib.sort;
-  for (const b of $('#filters').children) b.setAttribute('aria-pressed', b.dataset.f === lib.f);
+  const shelves = app.shelves?.list() || [];
+
+  // Tóm tắt
+  const cnt = { new: 0, reading: 0, done: 0 };
+  for (const m of all) cnt[statusOf(m)]++;
+  $('#libSum').textContent = all.length
+    ? [`${all.length} cuốn`, cnt.reading && `${cnt.reading} đang đọc`, cnt.done && `${cnt.done} đã xong`, cnt.new && `${cnt.new} chưa đọc`].filter(Boolean).join(' · ')
+    : '';
+
+  // Bộ lọc: trạng thái, kệ tự tạo, thể loại (từ kho sách), nút tạo kệ
+  const genres = new Map();
+  for (const m of all) if (m.genre) genres.set(m.genre, (genres.get(m.genre) || 0) + 1);
+  const chip = (f, label, n, cls = '') =>
+    `<button type="button" role="tab" data-f="${esc(f)}" class="${cls}" aria-pressed="${lib.f === f}">${label}${n != null ? `<span class="n">${n}</span>` : ''}</button>`;
+  $('#filters').innerHTML = [
+    chip('all', 'Tất cả', all.length),
+    chip('reading', 'Đang đọc', cnt.reading),
+    chip('new', 'Chưa đọc', cnt.new),
+    chip('done', 'Đã xong', cnt.done),
+    ...shelves.map(sh => chip('shelf:' + sh.id, `<svg class="ic st"><use href="#i-books"/></svg>${esc(sh.name)}`, sh.ids.filter(id => all.some(b => b.id === id)).length, 'shelf')),
+    ...[...genres].sort((a, b) => a[0].localeCompare(b[0], 'vi')).map(([g, n]) => chip('genre:' + g, esc(g), n, 'genre')),
+    `<button type="button" class="add-shelf" data-newshelf><svg class="ic"><use href="#i-plus"/></svg>Kệ mới</button>`
+  ].join('');
+  $('#filters [aria-pressed="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+
+  // Kệ đang xem: đổi tên / xoá
+  const cur = lib.f.startsWith('shelf:') ? shelves.find(x => x.id === lib.f.slice(6)) : null;
+  $('#shelfInfo').innerHTML = cur
+    ? `<button type="button" class="linkbtn" data-shelfren="${cur.id}"><svg class="ic"><use href="#i-edit"/></svg>Đổi tên</button><button type="button" class="linkbtn danger" data-shelfdel="${cur.id}">Xoá kệ</button>`
+    : '';
+  $('#shelfCount').textContent = books.length === all.length ? '' : `${books.length} cuốn`;
+  $('#sortSel').querySelector('[value="shelf"]').hidden = !cur;
+  $('#sortSel').value = lib.sort;
+  $('#searchIn').value = lib.q;
+
+  // Kiểu xem
+  const list = lib.view === 'list';
+  const vb = $('#viewBtn');
+  vb.innerHTML = `<svg class="ic"><use href="#i-${list ? 'grid' : 'list'}"/></svg>`;
+  vb.setAttribute('aria-label', list ? 'Xem dạng lưới bìa' : 'Xem dạng danh sách'); vb.title = vb.getAttribute('aria-label');
+  $('#selBtn').textContent = sel ? 'Xong' : 'Chọn';
+  $('#selBtn').hidden = !all.length;
+
   const g = $('#grid');
+  g.className = list ? 'llist' : 'grid';
+  g.classList.toggle('selecting', !!sel);
   if (all.length && !books.length) {
     g.classList.add('is-empty');
-    g.innerHTML = `<p class="no-match">Không có sách nào khớp${lib.q ? ` với “${esc(lib.q)}”` : ''}.</p>`;
+    g.innerHTML = cur && !lib.q
+      ? `<div class="empty"><strong>Kệ “${esc(cur.name)}” chưa có sách</strong>Bấm ••• ở một cuốn rồi chọn “Xếp vào kệ”, hoặc bấm “Chọn” để xếp nhiều cuốn một lúc.</div>`
+      : `<p class="no-match">Không có sách nào khớp${lib.q ? ` với “${esc(lib.q)}”` : ''}.</p>`;
   } else if (!books.length) {
     g.classList.add('is-empty');
-    g.innerHTML = '<div class="empty"><strong>Tủ sách trống</strong>Bấm “Thêm sách” để chọn tệp EPUB, PDF, DOCX hoặc TXT.</div>';
+    g.innerHTML = '<div class="empty"><strong>Tủ sách trống</strong>Bấm “Thêm sách” để chọn tệp EPUB, PDF, DOCX hoặc TXT, hoặc lấy sách từ Kho sách ở Trang chủ.</div>';
   } else {
     g.classList.remove('is-empty');
-    g.innerHTML = books.map(bookTile).join('');
+    g.innerHTML = books.map(list ? bookRow : bookTile).join('');
   }
+  renderSelBar();
+}
+
+/* ---------- Chọn nhiều sách ---------- */
+function setSelecting(on) {
+  sel = on ? new Set() : null;
+  document.body.classList.toggle('selecting', !!sel);
+  renderShelf(allBooks);
+}
+function toggleSel(id) {
+  if (!sel) return;
+  if (sel.has(id)) sel.delete(id); else sel.add(id);
+  for (const el of document.querySelectorAll(`#grid [data-id="${CSS.escape(id)}"]`)) {
+    el.classList.toggle('picked', sel.has(id));
+    el.querySelector('.sel-tick')?.classList.toggle('on', sel.has(id));
+  }
+  renderSelBar();
+}
+function renderSelBar() {
+  const bar = $('#selBar');
+  bar.hidden = !sel;
+  if (!sel) return;
+  $('#selCount').textContent = sel.size ? `Đã chọn ${sel.size}` : 'Chạm vào sách để chọn';
+  for (const b of bar.querySelectorAll('[data-selact]:not([data-selact="cancel"])')) b.disabled = !sel.size;
+  const del = bar.querySelector('[data-selact="del"]');
+  if (!del.classList.contains('armed')) del.innerHTML = '<svg class="ic st"><use href="#i-trash"/></svg>Xoá';
+}
+async function selAction(act, btn) {
+  if (act === 'cancel') { setSelecting(false); return; }
+  const ids = [...(sel || [])]; if (!ids.length) return;
+  if (act === 'shelf') { shelfPicker(ids); return; }
+  if (act === 'done') {
+    for (const id of ids) await app.setBookStatus?.(id, 'done');
+    toast(`Đã đánh dấu ${ids.length} cuốn là đã đọc xong`); setSelecting(false); return;
+  }
+  if (act === 'del') {
+    if (!btn.classList.contains('armed')) {
+      btn.classList.add('armed'); btn.textContent = `Xoá ${ids.length} cuốn?`;
+      setTimeout(() => { if (btn.isConnected) { btn.classList.remove('armed'); renderSelBar(); } }, 3000);
+      return;
+    }
+    btn.classList.remove('armed');
+    await app.removeBooks?.(ids);
+    toast(`Đã xoá ${ids.length} cuốn khỏi tủ sách`); setSelecting(false);
+  }
+}
+
+/* ---------- Kệ sách: chọn kệ, tạo, đổi tên, xoá ---------- */
+function shelfPicker(ids) {
+  const one = ids.length === 1 ? allBooks.find(b => b.id === ids[0]) : null;
+  const paint = () => {
+    const shelves = app.shelves.list();
+    return `<div class="shelf-pick">
+      ${shelves.length ? `<ul class="shelf-list">${shelves.map(sh => {
+        const on = ids.every(id => sh.ids.includes(id));
+        return `<li><button type="button" class="shelf-opt" data-pickshelf="${sh.id}" aria-pressed="${on}">
+          <span class="chk">${on ? '<svg class="ic"><use href="#i-check"/></svg>' : ''}</span><span>${esc(sh.name)}</span><small>${sh.ids.length} cuốn</small></button></li>`;
+      }).join('')}</ul>` : '<p class="hint">Chưa có kệ nào. Đặt tên cho kệ đầu tiên:</p>'}
+      <form class="shelf-new" id="shelfNewForm" autocomplete="off">
+        <label class="sr" for="shelfNewIn">Tên kệ mới</label>
+        <input id="shelfNewIn" type="text" maxlength="40" placeholder="Kệ mới, vd: Muốn đọc">
+        <button class="btn sm primary" type="submit"><svg class="ic"><use href="#i-plus"/></svg>Tạo</button>
+      </form></div>`;
+  };
+  sheet({
+    head: one ? sheetHead(one, 'Xếp vào kệ') : `<div class="sheet-ttl"><b>Xếp ${ids.length} cuốn vào kệ</b><small>Chạm vào kệ để thêm hoặc bỏ</small></div>`,
+    body: `<div id="shelfPickBox">${paint()}</div>`
+  });
+  pickCtx = { ids, paint };
+}
+let pickCtx = null;
+function shelfNameSheet(id) {
+  const sh = id ? app.shelves.get(id) : null;
+  sheet({
+    head: `<div class="sheet-ttl"><b>${sh ? 'Đổi tên kệ' : 'Tạo kệ sách mới'}</b><small>${sh ? esc(sh.name) : 'Kệ giúp gom sách theo ý bạn: Muốn đọc, Đọc lại, Truyện hay…'}</small></div>`,
+    body: `<form class="shelf-new" id="shelfNameForm" data-id="${sh ? sh.id : ''}" autocomplete="off">
+      <label class="sr" for="shelfNameIn">Tên kệ</label>
+      <input id="shelfNameIn" type="text" maxlength="40" value="${sh ? esc(sh.name) : ''}" placeholder="Tên kệ">
+      <button class="btn sm primary" type="submit">${sh ? 'Lưu' : 'Tạo kệ'}</button></form>`
+  });
+  setTimeout(() => $('#shelfNameIn')?.focus(), 50);
+}
+
+/* ---------- Thông tin sách & sửa tên ---------- */
+const mins = (chars, cpm) => { const m = Math.max(1, Math.round(chars / cpm)); return m < 60 ? `${m} phút` : `${Math.floor(m / 60)} giờ ${m % 60 ? (m % 60) + ' phút' : ''}`.trim(); };
+function infoSheet(id) {
+  const m = allBooks.find(b => b.id === id); if (!m) return;
+  const chars = app.bookChars?.(m) || 0, pct = pctOf(m), st = statusOf(m);
+  const shelves = app.shelves?.of(m.id) || [];
+  const row = (k, v) => v ? `<div><dt>${k}</dt><dd>${v}</dd></div>` : '';
+  sheet({
+    head: sheetHead(m, subLine(m)),
+    body: `<dl class="info-list">
+      ${row('Tác giả', esc(m.author || ''))}
+      ${row('Dịch giả', esc(m.translator || ''))}
+      ${row('Thể loại', esc(m.genre || ''))}
+      ${row('Trạng thái', st === 'reading' ? `Đang đọc · ${pct}%` : STATUS_LBL[st])}
+      ${row('Đang ở', m.lastOpened && m.chTitle ? esc(m.chTitle) : '')}
+      ${row('Độ dài', `${(m.chLen || []).length} phần · khoảng ${Math.round(chars / 4.6).toLocaleString('vi-VN')} chữ`)}
+      ${row('Thời gian', `đọc ~${mins(chars, 1000)} · nghe ~${mins(chars, 840)}`)}
+      ${row('Định dạng', esc([m.format, m.sizeBytes ? fmtSize(m.sizeBytes) : ''].filter(Boolean).join(' · ')))}
+      ${row('Thêm vào', new Date(m.added).toLocaleDateString('vi-VN'))}
+      ${row('Mở lần cuối', m.lastOpened ? ago(m.lastOpened) : '')}
+      ${row('Kệ', esc(shelves.map(x => x.name).join(', ')))}
+      ${row('Nguồn', m.source?.drive ? 'Kho sách (Google Drive)' : m.sample ? 'Sách mẫu' : '')}
+    </dl>`,
+    actions: [
+      { label: 'Sửa tên & tác giả', icon: 'i-edit', run: () => editSheet(m.id) },
+      { label: 'Xếp vào kệ', icon: 'i-books', run: () => shelfPicker([m.id]) }
+    ]
+  });
+}
+function editSheet(id) {
+  const m = allBooks.find(b => b.id === id); if (!m) return;
+  sheet({
+    head: sheetHead(m, 'Sửa thông tin sách'),
+    body: `<form class="edit-form" id="editMetaForm" data-id="${m.id}" autocomplete="off">
+      <label for="emTitle">Tên sách</label><input id="emTitle" type="text" value="${esc(m.title)}" required>
+      <label for="emAuthor">Tác giả</label><input id="emAuthor" type="text" value="${esc(m.author || '')}" placeholder="Chưa rõ">
+      <button class="btn primary" type="submit">Lưu</button></form>`
+  });
 }
 
 /* ---------- Phòng thu ---------- */
@@ -352,16 +547,24 @@ function sheetHead(b, sub) {
 }
 function bookMenu(id) {
   const m = allBooks.find(b => b.id === id); if (!m) return;
-  const pct = pctOf(m);
+  const st = statusOf(m), pct = pctOf(m);
+  const shelves = app.shelves?.of(m.id) || [];
   sheet({
-    head: sheetHead(m, [subLine(m), m.lastOpened ? `đã đọc ${pct}%` : 'chưa mở'].filter(Boolean).join(' · ')),
+    head: sheetHead(m, [subLine(m), st === 'reading' ? `đã đọc ${pct}%` : STATUS_LBL[st].toLowerCase(),
+      shelves.length ? 'kệ: ' + shelves.map(x => x.name).join(', ') : ''].filter(Boolean).join(' · ')),
     actions: [
       { label: m.lastOpened ? 'Đọc tiếp' : 'Bắt đầu đọc', icon: 'i-book-open', attrs: `data-open="${m.id}"` },
       { label: m.lastOpened ? 'Nghe tiếp' : 'Nghe sách nói', icon: 'i-headphones', attrs: `data-open="${m.id}" data-autoplay="1"` },
+      { label: 'Xếp vào kệ…', icon: 'i-books', run: () => shelfPicker([m.id]) },
+      { label: 'Thông tin sách', icon: 'i-info', run: () => infoSheet(m.id) },
+      st === 'done'
+        ? { label: 'Đánh dấu chưa đọc', icon: 'i-refresh', run: () => app.setBookStatus?.(m.id, 'new') }
+        : { label: 'Đánh dấu đã đọc xong', icon: 'i-check', run: () => app.setBookStatus?.(m.id, 'done') },
       { label: 'Xoá khỏi tủ sách', icon: 'i-trash', attrs: `data-del="${m.id}"`, danger: true, keep: true }
     ]
   });
 }
+
 function catMenu(id) {
   const c = catById(id); if (!c) return;
   const acts = [];
@@ -441,6 +644,11 @@ export function init() {
 
   // Bấm trong khung chính (chạy trước trình xử lý data-open chung trên document)
   $('#libView').addEventListener('click', e => {
+    // Chế độ chọn nhiều: chạm vào sách để chọn/bỏ chọn thay vì mở
+    if (sel) {
+      const it = e.target.closest('#grid [data-id]');
+      if (it) { e.stopPropagation(); e.preventDefault(); toggleSel(it.dataset.id); return; }
+    }
     const menu = e.target.closest('[data-menu]');
     if (menu) { e.stopPropagation(); (menu.dataset.menu === 'cat' ? catMenu : bookMenu)(menu.dataset.id); return; }
     const dl = e.target.closest('[data-catdl]');
@@ -455,6 +663,63 @@ export function init() {
     const cc = e.target.closest('[data-cat]');
     if (cc) { const c = catById(cc.dataset.cat); if (c?.inLibrary && c.bookId) app.openBook(c.bookId); else catMenu(cc.dataset.cat); }
   });
+  // Thư viện: kiểu xem, chọn nhiều, kệ sách
+  $('#viewBtn').addEventListener('click', () => {
+    app.lib.view = app.lib.view === 'list' ? 'grid' : 'list'; LS.set('libView', app.lib.view); renderShelf(allBooks);
+  });
+  $('#selBtn').addEventListener('click', () => setSelecting(!sel));
+  $('#selBar').addEventListener('click', e => { const b = e.target.closest('[data-selact]'); if (b) selAction(b.dataset.selact, b); });
+  $('#pgLib').addEventListener('click', e => {
+    if (e.target.closest('[data-newshelf]')) { shelfNameSheet(null); return; }
+    const ren = e.target.closest('[data-shelfren]'); if (ren) { shelfNameSheet(ren.dataset.shelfren); return; }
+    const del = e.target.closest('[data-shelfdel]');
+    if (del) {
+      if (!del.classList.contains('armed')) {
+        del.classList.add('armed'); del.textContent = 'Bấm lần nữa để xoá kệ';
+        setTimeout(() => { if (del.isConnected) { del.classList.remove('armed'); del.textContent = 'Xoá kệ'; } }, 3000);
+        return;
+      }
+      const sh = app.shelves.get(del.dataset.shelfdel);
+      app.shelves.remove(del.dataset.shelfdel); app.lib.f = 'all'; LS.set('filter', 'all');
+      toast(`Đã xoá kệ “${sh?.name || ''}” (sách vẫn còn trong tủ)`); renderShelf(allBooks);
+    }
+  });
+  // Bảng kệ sách / sửa tên trong #sheet
+  $('#sheet').addEventListener('click', e => {
+    const b = e.target.closest('[data-pickshelf]'); if (!b || !pickCtx) return;
+    const sh = app.shelves.get(b.dataset.pickshelf);
+    const on = !pickCtx.ids.every(id => sh.ids.includes(id));
+    for (const id of pickCtx.ids) app.shelves.setBook(sh.id, id, on);
+    $('#shelfPickBox').innerHTML = pickCtx.paint();
+    toast(on ? `Đã xếp vào kệ “${sh.name}”` : `Đã bỏ khỏi kệ “${sh.name}”`);
+    renderShelf(allBooks);
+  });
+  $('#sheet').addEventListener('submit', async e => {
+    e.preventDefault();
+    if (e.target.id === 'shelfNewForm' && pickCtx) {
+      const sh = app.shelves.create($('#shelfNewIn').value); if (!sh) return;
+      app.shelves.addBooks(sh.id, pickCtx.ids);
+      $('#shelfPickBox').innerHTML = pickCtx.paint();
+      toast(`Đã xếp vào kệ “${sh.name}”`); renderShelf(allBooks);
+      if (sel) setSelecting(false);
+    } else if (e.target.id === 'shelfNameForm') {
+      const id = e.target.dataset.id, name = $('#shelfNameIn').value;
+      if (id) app.shelves.rename(id, name);
+      else { const sh = app.shelves.create(name); if (!sh) return; app.lib.f = 'shelf:' + sh.id; app.lib.sort = 'shelf'; LS.set('filter', app.lib.f); }
+      closeSheet(); renderShelf(allBooks);
+    } else if (e.target.id === 'editMetaForm') {
+      await app.editBookMeta?.(e.target.dataset.id, { title: $('#emTitle').value, author: $('#emAuthor').value });
+      closeSheet(); toast('Đã lưu thông tin sách');
+    }
+  });
+  // Sửa tên / trạng thái của cuốn đang mở: cập nhật bản trong bộ nhớ của trình đọc để không bị ghi đè
+  app.onBookMetaChanged = m => {
+    if (!R.meta || R.meta.id !== m.id) return;
+    Object.assign(R.meta, { title: m.title, author: m.author });
+    if (m.status) Object.assign(R.meta, { status: m.status, statusAt: m.statusAt }); else { delete R.meta.status; delete R.meta.statusAt; }
+    $('#rBook').textContent = m.title;
+  };
+
   // Thẻ dạng role="button": Enter / Space để mở
   $('#libView').addEventListener('keydown', e => {
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.card[role="button"]')) { e.preventDefault(); e.target.click(); }

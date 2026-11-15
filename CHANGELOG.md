@@ -18,6 +18,15 @@ Cách đánh số `A.B.C`: sửa lỗi nhỏ tăng `C`, thêm tính năng tăng 
 - Cài đặt tách hai thẻ: **Đọc** (nền trang, cách đọc, lề, căn chữ, kiểu chữ, cỡ chữ, giãn dòng) và
   **Nghe** (giọng đọc, tốc độ, nhạc nền, sửa cách đọc). Mở cài đặt khi đang đọc thì vào thẻ Đọc, khi đang nghe thì vào thẻ Nghe.
 - Tủ sách: "Đọc tiếp" là lựa chọn đầu tiên, "Nghe tiếp" ngay bên dưới.
+- **Thư viện nâng cấp**:
+  - Kệ sách tự tạo (vd. "Muốn đọc"), xếp sách vào kệ, đổi tên/xoá kệ; sách tải từ kho tự có kệ theo thể loại.
+  - Xem dạng lưới bìa hoặc dạng danh sách (bìa nhỏ, tác giả, thanh tiến độ, lần mở cuối, định dạng, dung lượng).
+  - Bộ lọc có số đếm: Tất cả, Đang đọc, Chưa đọc, Đã xong; dòng tóm tắt số sách ở đầu trang.
+  - Sắp xếp thêm theo Tác giả, Tiến độ, Thứ tự trong kệ; tìm được cả theo thể loại.
+  - Chọn nhiều cuốn một lúc để xếp vào kệ, đánh dấu đã xong hoặc xoá.
+  - Menu ••• của mỗi cuốn: Thông tin sách (độ dài, thời gian đọc/nghe ước tính, ngày thêm…), Sửa tên & tác giả,
+    Đánh dấu đã đọc xong / chưa đọc.
+  - Thêm sách từ tệp không ghi tác giả: tự tách tác giả từ tên tệp ("Mắt Biếc - Nguyễn Nhật Ánh.txt").
 
 ## 1.2.0 (15/11/2026)
 

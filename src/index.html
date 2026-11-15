@@ -47,6 +47,8 @@
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4.5h-4.5"/></symbol>
   <symbol id="i-book-open" viewBox="0 0 24 24"><path d="M3 5.5c3-1 6-.8 9 1.2 3-2 6-2.2 9-1.2V19c-3-1-6-.8-9 1.2-3-2-6-2.2-9-1.2zM12 6.7v13.5"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="18.5" cy="12" r="1.9"/></symbol>
 </svg>
 
@@ -92,13 +94,11 @@
 
       <!-- Thư viện -->
       <section class="page" id="pgLib" data-page="lib" hidden>
-        <header class="page-head"><h1>Thư viện</h1><span id="shelfCount"></span>
-          <label class="sr" for="sortSel">Sắp xếp</label>
-          <select id="sortSel" class="sort">
-            <option value="recent">Mở gần đây</option>
-            <option value="added">Mới thêm</option>
-            <option value="title">Tên A–Z</option>
-          </select></header>
+        <header class="page-head"><h1>Thư viện</h1>
+          <button class="iconbtn" id="viewBtn" type="button" aria-label="Xem dạng danh sách" title="Xem dạng danh sách"><svg class="ic"><use href="#i-list"/></svg></button>
+          <button class="btn sm" id="selBtn" type="button">Chọn</button>
+        </header>
+        <p class="lib-sum" id="libSum"></p>
         <div class="lib-actions">
           <label class="btn primary" for="fileIn"><svg class="ic"><use href="#i-plus"/></svg>Thêm sách</label>
           <input id="fileIn" class="sr" type="file" multiple accept=".epub,.pdf,.docx,.txt,.md,.markdown,application/epub+zip,application/pdf,text/plain">
@@ -106,14 +106,20 @@
         </div>
         <div class="shelf-tools">
           <label class="search" for="searchIn"><svg class="ic"><use href="#i-search"/></svg>
-            <input id="searchIn" type="search" placeholder="Tìm theo tên sách hoặc tác giả" autocomplete="off"></label>
-          <div class="tool-row">
-            <div class="filters" id="filters" role="tablist" aria-label="Lọc sách">
-              <button type="button" data-f="all" aria-pressed="true">Tất cả</button>
-              <button type="button" data-f="reading" aria-pressed="false">Đang đọc</button>
-              <button type="button" data-f="new" aria-pressed="false">Chưa đọc</button>
-              <button type="button" data-f="done" aria-pressed="false">Đã xong</button>
-            </div>
+            <input id="searchIn" type="search" placeholder="Tìm theo tên sách, tác giả, thể loại" autocomplete="off"></label>
+          <div class="filters" id="filters" role="tablist" aria-label="Lọc sách theo trạng thái và kệ"></div>
+          <div class="sort-row">
+            <span class="shelf-count" id="shelfCount"></span>
+            <span class="shelf-info" id="shelfInfo"></span>
+            <label class="sort-lbl" for="sortSel">Sắp xếp
+              <select id="sortSel" class="sort">
+                <option value="recent">Mở gần đây</option>
+                <option value="added">Mới thêm</option>
+                <option value="title">Tên A–Z</option>
+                <option value="author">Tác giả</option>
+                <option value="progress">Tiến độ</option>
+                <option value="shelf">Thứ tự trong kệ</option>
+              </select></label>
           </div>
         </div>
         <div id="grid" class="grid"></div>
@@ -218,6 +224,15 @@
       </div>
     </div>
   </section>
+</div>
+
+<!-- Thanh thao tác khi chọn nhiều sách trong Thư viện -->
+<div class="selbar" id="selBar" hidden role="toolbar" aria-label="Thao tác với sách đã chọn">
+  <span id="selCount">Đã chọn 0</span>
+  <button class="btn sm" type="button" data-selact="shelf"><svg class="ic st"><use href="#i-books"/></svg>Xếp vào kệ</button>
+  <button class="btn sm" type="button" data-selact="done"><svg class="ic"><use href="#i-check"/></svg>Đã xong</button>
+  <button class="btn sm danger" type="button" data-selact="del"><svg class="ic st"><use href="#i-trash"/></svg>Xoá</button>
+  <button class="btn sm ghost" type="button" data-selact="cancel">Xong</button>
 </div>
 
 <!-- TOC drawer -->
