@@ -13,7 +13,8 @@ export const R = { meta: null, content: null, prep: [], ch: 0, idx: 0, sents: []
 
 /** Cài đặt người dùng (lưu trong localStorage). */
 export const settings = Object.assign(
-  { rate: 1, fs: 20, lh: 1.75, face: 'serif', rt: 'auto', wake: true },
+  { rate: 1, fs: 20, lh: 1.75, face: 'serif', rt: 'auto', wake: true,
+    mode: 'read', flow: 'page', margin: 'm', align: 'justify' },
   LS.get('settings', {})
 );
 export function saveSettings() { LS.set('settings', settings); app.applyReaderStyle?.(); }

@@ -1,5 +1,11 @@
 // [Vùng: GIAO DIỆN] Trình đọc: mở/đóng sách, hiển thị chương, tô sáng câu, nút điều khiển,
 // hẹn giờ, ngăn kéo (mục lục, cài đặt), thanh trạng thái, phím tắt, nút Back Android.
+//
+// Hai chế độ (#readView data-mode):
+//  - "read":   đọc như máy đọc sách. Lật trang (hoặc cuộn dọc), chạm cạnh trái/phải để sang trang,
+//              chạm giữa để hiện/ẩn thanh điều khiển. Vẫn bấm "Nghe" được: trang tự lật theo giọng đọc.
+//  - "listen": nghe sách nói. Thanh phát lớn, chạm vào câu để nghe từ câu đó.
+// Phân trang nằm trong reader-pages.js.
 
 import { App } from '@capacitor/app';
 import { StatusBar, Style } from '@capacitor/status-bar';
@@ -8,6 +14,10 @@ import { $, toast, showStatus, hideStatus } from './ui.js';
 import { esc, clamp, prepareChapter } from './text.js';
 import { store, LS } from './store.js';
 import { isNative } from './player-native.js';
+import { pg, MARGINS, isPaged, layout, goPage, pageOf, firstSentenceOnPage, firstVisibleSentence, charsLeft } from './reader-pages.js';
+
+/** Tốc độ đọc bằng mắt ước chừng (ký tự mỗi phút), để báo thời gian đọc còn lại. */
+const READ_CPM = 1000;
 
 const HL = (window.CSS && CSS.highlights && window.Highlight) ? new Highlight() : null;
 if (HL) CSS.highlights.set('dh-word', HL);
@@ -19,7 +29,92 @@ function applyReaderStyle() {
   tx.style.setProperty('--fs', settings.fs + 'px');
   tx.style.setProperty('--lh', settings.lh);
   tx.style.setProperty('--rface', settings.face === 'sans' ? 'var(--f-ui)' : 'var(--f-book)');
+  tx.style.setProperty('--rmargin', (MARGINS[settings.margin] ?? MARGINS.m) + 'px');
+  tx.dataset.align = settings.align;
+  $('#readView').dataset.flow = settings.flow;
   $('#rateChip').textContent = fmtRate(settings.rate);
+  relayout();
+}
+
+/* ================= Chế độ Đọc / Nghe ================= */
+const mode = () => $('#readView').dataset.mode || 'read';
+function setMode(m, remember = true) {
+  const v = $('#readView');
+  v.dataset.mode = m;
+  if (remember) { settings.mode = m; LS.set('settings', settings); }
+  const b = $('#modeBtn');
+  b.innerHTML = `<svg class="ic st"><use href="#i-${m === 'read' ? 'headphones' : 'book-open'}"/></svg>`;
+  b.setAttribute('aria-label', m === 'read' ? 'Chuyển sang chế độ nghe' : 'Chuyển sang chế độ đọc');
+  b.title = b.getAttribute('aria-label');
+  setChrome(m === 'listen');
+  $('#followBtn').textContent = m === 'read' ? 'Về chỗ đang nghe' : 'Về chỗ đang đọc';
+  $('#followBtn').hidden = true;
+  relayout();
+}
+/** Hiện/ẩn thanh trên và thanh điều khiển ở chế độ Đọc. */
+let chromeT;
+function setChrome(on) {
+  clearTimeout(chromeT);
+  $('#readView').dataset.chrome = on ? 'on' : 'off';
+}
+const chromeOn = () => $('#readView').dataset.chrome === 'on';
+
+/** Dàn trang lại (đổi cỡ chữ, lề, xoay màn hình…) mà vẫn giữ đúng câu đang đọc. */
+function relayout() {
+  if ($('#readView').hidden || !R.sents.length) return;
+  const anchor = R.sents[R.idx];
+  layout();
+  if (isPaged()) goPage(pageOf(anchor), false);
+  else if (mode() === 'read' && anchor) ensureVisible(anchor, true, true);
+  updateReadInfo();
+}
+
+/** Lật sang trang kế (dir = 1) hoặc trang trước (dir = -1); hết chương thì sang chương bên cạnh. */
+function turn(dir) {
+  if (!R.prep.length) return;
+  if (!isPaged()) {
+    const sc = $('#scroller');
+    sc.scrollBy({ top: dir * sc.clientHeight * 0.9, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    return;
+  }
+  const next = pg.page + dir;
+  if (next >= 0 && next < pg.pages) goPage(next);
+  else if (dir > 0 && R.ch < R.prep.length - 1) { renderChapter(R.ch + 1, true); layout(); goPage(0, false); }
+  else if (dir < 0 && R.ch > 0) { renderChapter(R.ch - 1, true); layout(); goPage(pg.pages - 1, false); }
+  else { toast(dir > 0 ? 'Đã tới trang cuối sách' : 'Đây là trang đầu tiên'); return; }
+  afterPageMove();
+}
+/** Sau khi lật trang: ghi lại chỗ đang đọc (nếu không đang nghe) và cập nhật dòng trạng thái. */
+function afterPageMove() {
+  if (R.playing) {
+    // Đang nghe mà tự lật đi chỗ khác: tạm thôi lật theo giọng đọc, hiện nút quay về
+    userScrollAt = Date.now();
+    const el = R.sents[R.idx];
+    $('#followBtn').hidden = !el || pageOf(el) === pg.page;
+  } else {
+    R.idx = firstSentenceOnPage(pg.page);
+    mark(R.idx, false, false);
+  }
+  updateReadInfo();
+}
+
+/** Dòng trạng thái cuối trang và thanh trang. */
+function updateReadInfo() {
+  if (mode() !== 'read' || !R.meta) return;
+  const paged = isPaged();
+  const left = charsLeft(paged ? firstSentenceOnPage(pg.page) : R.idx);
+  const mins = Math.round(left / READ_CPM);
+  $('#footPage').textContent = paged ? `Trang ${pg.page + 1}/${pg.pages} · ${R.prep[R.ch]?.title || ''}` : (R.prep[R.ch]?.title || '');
+  $('#footInfo').textContent = `${app.bookPct(R.meta)}% sách · ${mins < 1 ? (left ? 'còn chưa tới 1 phút' : 'hết phần') : `còn ~${mins} phút phần này`}`;
+  $('#pageSeek').max = Math.max(0, (paged ? pg.pages : R.sents.length) - 1);
+  $('#pageSeek').value = paged ? pg.page : R.idx;
+  $('#pageLbl').textContent = paged ? `${pg.page + 1}/${pg.pages}` : `${R.idx + 1}/${R.sents.length}`;
+  $('#bookPctLbl').textContent = app.bookPct(R.meta) + '%';
+  $('#rChPrev').disabled = R.ch === 0; $('#rChNext').disabled = R.ch >= R.prep.length - 1;
+  const lb = $('#listenBtn');
+  lb.innerHTML = R.playing
+    ? '<svg class="ic"><use href="#i-pause"/></svg><span>Tạm dừng nghe</span>'
+    : `<svg class="ic st"><use href="#i-headphones"/></svg><span>${paged ? 'Nghe từ trang này' : 'Nghe từ đây'}</span>`;
 }
 
 /* ================= Mở / đóng sách ================= */
@@ -27,8 +122,10 @@ async function openBook(id, autoplay = false) {
   const player = app.player;
   // Cuốn đang nạp sẵn (đang phát nền hoặc vừa thu nhỏ): chỉ cần hiện lại trình đọc
   if (R.meta && R.meta.id === id && R.prep.length) {
+    setMode(autoplay || R.playing ? 'listen' : settings.mode, false);
     showReader();
-    if (R.sents[R.idx]) ensureVisible(R.sents[R.idx], true);
+    relayout();
+    if (mode() === 'listen' && R.sents[R.idx]) ensureVisible(R.sents[R.idx], true);
     if (autoplay && !R.playing) play();
     return;
   }
@@ -39,6 +136,7 @@ async function openBook(id, autoplay = false) {
   R.prep = content.chapters.map(prepareChapter);
   meta.lastOpened = Date.now(); store.put('meta', meta);
   $('#rBook').textContent = meta.title;
+  setMode(autoplay ? 'listen' : settings.mode, false);
   showReader();
 
   showStatus('Đang chuẩn bị sách…');
@@ -52,13 +150,18 @@ async function openBook(id, autoplay = false) {
   if (saved) { ch = saved.ch; s = saved.idx; }
   if (st && st.bookId === meta.id && st.playing) { ch = st.ch; s = st.idx; R.playing = true; }
   else R.playing = false;
+  if (R.playing) setMode('listen', false);
   setPlayIcon();
   renderChapter(ch, true);
   R.idx = clamp(s, 0, Math.max(0, R.sents.length - 1));
+  relayout();
   mark(R.idx, true);
 
   if (autoplay && !R.playing) play();
-  else if (!LS.get('tipShown', false)) { toast('Chạm vào câu bất kỳ để nghe từ chỗ đó'); LS.set('tipShown', true); }
+  else if (mode() === 'read' && !LS.get('readTipShown', false)) {
+    toast('Chạm cạnh phải/trái để lật trang, chạm giữa trang để hiện menu');
+    LS.set('readTipShown', true);
+  } else if (mode() === 'listen' && !LS.get('tipShown', false)) { toast('Chạm vào câu bất kỳ để nghe từ chỗ đó'); LS.set('tipShown', true); }
 }
 
 function showReader() {
@@ -96,15 +199,18 @@ function renderChapter(ch, scrollTop = true) {
   $('#chPrev').disabled = ch === 0; $('#chNext').disabled = ch >= n - 1;
   if (scrollTop) $('#scroller').scrollTop = 0;
   app.onChapterRendered?.(ch); // để vùng TÍNH NĂNG SÁCH tô lại ghi chú/đánh dấu nếu cần
+  if (isPaged()) { pg.page = 0; layout(); }
 }
 
 let userScrollAt = 0, saveT;
-function mark(i, forceScroll = false) {
+/** Đặt câu đang đọc/nghe. follow = false: chỉ ghi vị trí, không cuộn/lật tới câu đó. */
+function mark(i, forceScroll = false, follow = true) {
   $('#text .s.on')?.classList.remove('on');
   if (HL) HL.clear();
   const el = R.sents[i]; if (!el) return;
   el.classList.add('on');
-  if (forceScroll || Date.now() - userScrollAt > 6000) ensureVisible(el, forceScroll);
+  if (follow && (forceScroll || Date.now() - userScrollAt > 6000)) ensureVisible(el, forceScroll);
+  else if (isPaged()) $('#followBtn').hidden = !R.playing || pageOf(el) === pg.page;
   $('#seek').value = i;
   $('#posLbl').textContent = `${i + 1}/${R.sents.length}`;
   const m = R.meta;
@@ -113,12 +219,24 @@ function mark(i, forceScroll = false) {
   $('#pctLbl').textContent = app.bookPct(m) + '%';
   const remain = R.cum[R.cum.length - 1] - R.cum[i];
   $('#remainLbl').textContent = `còn ~${Math.max(1, Math.round(remain / (14 * settings.rate) / 60))} phút phần này`;
+  updateReadInfo();
   app.updateBmUI?.();
   app.onSentence?.(R.ch, i); // móc cho thống kê, ghi chú… (vùng TÍNH NĂNG SÁCH)
   clearTimeout(saveT); saveT = setTimeout(() => { store.put('meta', m); app.renderMini?.(); }, 500);
 }
-function ensureVisible(el, instant) {
-  const sc = $('#scroller'); const r = el.getBoundingClientRect(), s = sc.getBoundingClientRect();
+function ensureVisible(el, instant, alignTop = false) {
+  if (isPaged()) {
+    const k = pageOf(el);
+    if (k !== pg.page) goPage(k, !instant);
+    $('#followBtn').hidden = true;
+    updateReadInfo();
+    return;
+  }
+  const sc = $('#scroller');
+  if (alignTop) {
+    sc.scrollTop += el.getBoundingClientRect().top - sc.getBoundingClientRect().top - parseFloat(getComputedStyle(sc).paddingTop);
+    return;
+  } const r = el.getBoundingClientRect(), s = sc.getBoundingClientRect();
   if (r.top < s.top + s.height * 0.15 || r.bottom > s.top + s.height * 0.7) {
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
     sc.scrollTo({ top: sc.scrollTop + (r.top - s.top) - s.height * 0.3, behavior: instant || reduce ? 'auto' : 'smooth' });
@@ -143,6 +261,7 @@ function goSentence(i) {
 function goChapter(ch) {
   if (ch < 0 || ch >= R.prep.length) return;
   renderChapter(ch, true); R.idx = 0; mark(0, true);
+  if (isPaged()) goPage(0, false);
   if (R.playing) app.player.play(ch, 0);
 }
 /** Nhảy tới một câu bất kỳ (dùng cho dấu trang, ghi chú, tìm kiếm…). */
@@ -154,6 +273,8 @@ function setPlayIcon() {
   const b = $('#playBtn');
   b.innerHTML = `<svg class="ic"><use href="#i-${R.playing ? 'pause' : 'play'}"/></svg>`;
   b.setAttribute('aria-label', R.playing ? 'Tạm dừng' : 'Phát');
+  $('#readView').classList.toggle('playing', R.playing);
+  updateReadInfo();
   app.renderMini?.();
 }
 
@@ -197,7 +318,7 @@ function openPanel(id) {
     app.renderBookmarks?.(); app.showTab?.(false);
     $('#tocList .cur')?.scrollIntoView({ block: 'center' });
   }
-  if (id === '#setDrawer') { syncSettingsUI(); app.renderVoices?.(); }
+  if (id === '#setDrawer') { $('#setDrawer').classList.toggle('read-first', mode() === 'read'); syncSettingsUI(); app.renderVoices?.(); }
 }
 function closePanels() {
   for (const el of document.querySelectorAll('.drawer, .modal, .sheet')) el.hidden = true;
@@ -212,13 +333,15 @@ function syncSettingsUI() {
   $('#wakeField').hidden = isNative; // trên Android, bộ phát nền đã giữ cho máy đọc tiếp khi tắt màn hình
   for (const b of $('#rtSeg').children) b.setAttribute('aria-pressed', b.dataset.v === settings.rt);
   for (const b of $('#faceSeg').children) b.setAttribute('aria-pressed', b.dataset.v === settings.face);
+  for (const [id, key] of [['#flowSeg', 'flow'], ['#marginSeg', 'margin'], ['#alignSeg', 'align']])
+    for (const b of $(id).children) b.setAttribute('aria-pressed', b.dataset.v === settings[key]);
 }
 
 /* ================= Gắn sự kiện ================= */
 export function init() {
   Object.assign(app, {
     applyReaderStyle, openBook, closeBook, renderChapter, mark, markWord, setPlayIcon,
-    goTo, goChapter, setSleep, openPanel, closePanels, syncStatusBar
+    goTo, goChapter, setSleep, openPanel, closePanels, syncStatusBar, setReaderMode: setMode
   });
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => syncStatusBar());
 
@@ -240,6 +363,7 @@ export function init() {
   $('#chNext').addEventListener('click', () => goChapter(R.ch + 1));
   $('#text').addEventListener('click', e => {
     if (e.target.closest('#nextChBtn')) { goChapter(R.ch + 1); return; }
+    if (mode() === 'read') return; // chế độ Đọc: chạm để lật trang (xem trình xử lý trên #scroller)
     const s = e.target.closest('.s'); if (!s) return;
     if (String(getSelection()).length > 1) return;
     userScrollAt = 0; R.idx = +s.dataset.i;
@@ -283,12 +407,17 @@ export function init() {
   $('#wakeIn').addEventListener('change', e => { settings.wake = e.target.checked; saveSettings(); });
   $('#rtSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; settings.rt = b.dataset.v; saveSettings(); syncSettingsUI(); syncStatusBar(); });
   $('#faceSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; settings.face = b.dataset.v; saveSettings(); syncSettingsUI(); });
+  for (const [id, key] of [['#flowSeg', 'flow'], ['#marginSeg', 'margin'], ['#alignSeg', 'align']])
+    $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; settings[key] = b.dataset.v; saveSettings(); syncSettingsUI(); });
+  readModeEvents();
 
   // Bàn phím (khi chạy thử trên máy tính)
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') { closePanels(); return; }
     if ($('#readView').hidden || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '') || anyPanelOpen()) return;
     if (e.key === ' ' && !/BUTTON/.test(document.activeElement?.tagName || '')) { e.preventDefault(); toggle(); }
+    else if (mode() === 'read' && /^(ArrowRight|PageDown|ArrowDown)$/.test(e.key)) { e.preventDefault(); turn(1); }
+    else if (mode() === 'read' && /^(ArrowLeft|PageUp|ArrowUp)$/.test(e.key)) { e.preventDefault(); turn(-1); }
     else if (e.key === 'ArrowRight') goSentence(R.idx + 1);
     else if (e.key === 'ArrowLeft') goSentence(R.idx - 1);
   });
@@ -307,9 +436,74 @@ export function init() {
       const st = await app.player.getState();
       if (!st || st.bookId !== R.meta.id) return;
       if (st.ch !== R.ch) renderChapter(st.ch, false);
-      R.idx = st.idx; R.playing = st.playing; setPlayIcon(); mark(R.idx, true);
+      R.idx = st.idx; R.playing = st.playing; setPlayIcon(); relayout(); mark(R.idx, true);
     });
   }
 
   applyReaderStyle(); setPlayIcon();
 }
+
+/* ================= Sự kiện của chế độ Đọc ================= */
+function readModeEvents() {
+  const sc = $('#scroller');
+  $('#modeBtn').addEventListener('click', () => {
+    const m = mode() === 'read' ? 'listen' : 'read';
+    setMode(m);
+    if (m === 'listen' && R.sents[R.idx]) { userScrollAt = 0; mark(R.idx, true); }
+    toast(m === 'read' ? 'Chế độ đọc' : 'Chế độ nghe');
+  });
+
+  // Chạm: cạnh trái lùi trang, cạnh phải sang trang, giữa trang hiện/ẩn menu (giống máy đọc sách)
+  let swipedAt = 0;
+  sc.addEventListener('click', e => {
+    if (mode() !== 'read' || Date.now() - swipedAt < 400) return;
+    if (e.target.closest('button, a, input, .note-mark')) return;
+    if (String(getSelection()).length > 1) return;
+    const r = sc.getBoundingClientRect(), x = (e.clientX - r.left) / r.width;
+    if (chromeOn()) { setChrome(false); return; }
+    if (isPaged() && x < 0.28) turn(-1);
+    else if (isPaged() && x > 0.72) turn(1);
+    else setChrome(true);
+  });
+  // Vuốt ngang để lật trang
+  let t0 = null;
+  sc.addEventListener('touchstart', e => { if (e.touches.length === 1) t0 = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() }; }, { passive: true });
+  sc.addEventListener('touchend', e => {
+    if (!t0 || mode() !== 'read' || !isPaged()) { t0 = null; return; }
+    const dx = e.changedTouches[0].clientX - t0.x, dy = e.changedTouches[0].clientY - t0.y;
+    if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.3 && Date.now() - t0.t < 800 && String(getSelection()).length < 2) {
+      swipedAt = Date.now(); setChrome(false); turn(dx < 0 ? 1 : -1);
+    }
+    t0 = null;
+  }, { passive: true });
+
+  // Cuộn dọc ở chế độ Đọc: ghi lại câu đầu tiên đang thấy làm chỗ đang đọc
+  let scrollT;
+  sc.addEventListener('scroll', () => {
+    if (mode() !== 'read' || isPaged() || R.playing || !R.sents.length) return;
+    clearTimeout(scrollT);
+    scrollT = setTimeout(() => { R.idx = firstVisibleSentence(); mark(R.idx, false, false); }, 250);
+  }, { passive: true });
+
+  // Thanh điều khiển của chế độ Đọc
+  $('#listenBtn').addEventListener('click', () => {
+    if (R.playing) { app.player.pause(); return; }
+    userScrollAt = 0;
+    if (isPaged()) R.idx = firstSentenceOnPage(pg.page);
+    play();
+    setChrome(false);
+  });
+  $('#pageSeek').addEventListener('input', e => {
+    const v = +e.target.value;
+    if (isPaged()) { goPage(v, false); afterPageMove(); }
+    else { R.idx = v; mark(v, true); }
+  });
+  $('#rChPrev').addEventListener('click', () => goChapter(R.ch - 1));
+  $('#rChNext').addEventListener('click', () => goChapter(R.ch + 1));
+
+  // Xoay màn hình / đổi cỡ cửa sổ / phông chữ tải xong: dàn trang lại
+  let rT;
+  addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(relayout, 150); });
+  document.fonts?.ready?.then(() => relayout());
+}
+

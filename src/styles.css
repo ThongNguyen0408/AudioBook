@@ -394,3 +394,52 @@ body.reading .toast{bottom:calc(160px + var(--safe-b))}
 #readView:not([hidden]){animation:slidein .22s ease-out}
 .drawer:not([hidden]){animation:slidein .2s ease-out}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* ---------- Chế độ Đọc (kiểu máy đọc sách) ---------- */
+/* Hai chế độ của trình đọc: data-mode="read" (đọc như sách, lật trang) và "listen" (nghe, thanh phát lớn). */
+#readView[data-mode="read"] .r-player,
+#readView[data-mode="listen"] .r-readbar,
+#readView[data-mode="listen"] .r-foot{display:none}
+.r-text{padding-left:max(var(--rmargin,22px),env(safe-area-inset-left,0px));padding-right:max(var(--rmargin,22px),env(safe-area-inset-right,0px))}
+.r-text[data-align="justify"]{text-align:justify}
+
+/* Thanh trên và thanh dưới nổi lên trên trang, ẩn/hiện khi chạm giữa trang (không làm trang bị dàn lại) */
+#readView[data-mode="read"] .r-top{position:absolute;top:0;left:0;right:0;z-index:5;background:var(--rbg);
+  box-shadow:0 1px 0 var(--rline);transition:transform .2s ease,opacity .2s ease}
+#readView[data-mode="read"] .r-readbar{position:absolute;left:8px;right:8px;bottom:calc(30px + var(--safe-b));z-index:5;
+  border-radius:24px;background:var(--rpanel);box-shadow:var(--shadow);padding:10px 14px 12px;display:grid;gap:6px;font-family:var(--f-ui);
+  transition:transform .2s ease,opacity .2s ease}
+#readView[data-mode="read"][data-chrome="off"] .r-top{transform:translateY(-100%);opacity:0;pointer-events:none}
+#readView[data-mode="read"][data-chrome="off"] .r-readbar{transform:translateY(24px);opacity:0;pointer-events:none}
+.rb-row{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px}
+.listen-btn{justify-self:center;display:inline-flex;align-items:center;gap:8px;border-radius:999px;padding:10px 18px;
+  border:0;background:var(--accent);color:var(--accent-ink);font-weight:600;font-size:14px}
+.listen-btn .ic{width:18px;height:18px}
+#pageSeek{flex:1;accent-color:var(--accent);height:20px;min-width:0}
+
+/* Dòng trạng thái cuối trang: số trang, phần trăm sách, thời gian đọc còn lại */
+.r-foot{display:flex;justify-content:space-between;gap:12px;font-family:var(--f-ui);font-size:11.5px;color:var(--rmuted);
+  font-variant-numeric:tabular-nums;padding:4px max(18px,env(safe-area-inset-right,0px)) calc(8px + var(--safe-b)) max(18px,env(safe-area-inset-left,0px))}
+.r-foot span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Ở chế độ Đọc không tô câu, trừ khi đang nghe (đọc kèm giọng đọc) */
+#readView[data-mode="read"] .s{cursor:auto}
+#readView[data-mode="read"] .s:hover{background:none}
+#readView[data-mode="read"]:not(.playing) .s.on{background:none}
+#readView[data-mode="read"] .r-scroll{padding-top:calc(22px + var(--safe-t))}
+
+/* Lật trang: chương được chia thành các cột cao bằng màn hình, mỗi cột là một trang */
+#readView[data-mode="read"][data-flow="page"] .r-scroll{overflow:hidden;padding-bottom:4px;touch-action:pan-y}
+#readView[data-mode="read"][data-flow="page"] .r-text{max-width:none;width:var(--cw,100%);height:var(--ph,100%);margin:0 0 0 var(--pm,0);
+  padding:0;column-width:var(--cw,100%);column-gap:var(--cg,0);column-fill:auto;transform:translateX(var(--tx,0));will-change:transform}
+#readView[data-mode="read"][data-flow="page"] .r-text.turning{transition:transform .28s cubic-bezier(.2,.7,.2,1)}
+#readView[data-mode="read"][data-flow="page"] .next-ch{display:none}
+#readView[data-mode="read"][data-flow="page"] .r-text p{orphans:2;widows:2}
+#readView[data-mode="read"][data-flow="page"] .ch-head{break-inside:avoid}
+#readView[data-mode="read"][data-flow="scroll"] .r-text{padding-bottom:40px}
+
+/* Cài đặt mở từ chế độ Đọc: mục hiển thị lên trước, mục giọng đọc xuống sau */
+#setDrawer.read-first .body{display:flex;flex-direction:column}
+#setDrawer.read-first .body>*{order:2}
+#setDrawer.read-first .body>.disp{order:1}
+.seg.three{grid-template-columns:repeat(3,1fr)}

@@ -77,7 +77,7 @@ const coverArt = (b, cls = '') => `<span class="cover ${cls}" style="--h:${b.hue
 export function coverHTML(m) {
   return `<button class="cover" type="button" data-open="${m.id}" style="--h:${m.hue}" aria-label="Mở ${esc(m.title)}">` +
     coverInner(m) +
-    (app.isDone?.(m) ? '<span class="done-badge" title="Đã nghe xong"><svg class="ic"><use href="#i-check"/></svg></span>' : '') +
+    (app.isDone?.(m) ? '<span class="done-badge" title="Đã đọc xong"><svg class="ic"><use href="#i-check"/></svg></span>' : '') +
     '</button>';
 }
 
@@ -158,7 +158,7 @@ function readCard(m) {
       <p class="card-s">${esc(subLine(m))}</p>
       <div class="card-foot col">
         <div class="bar"><i style="width:${Math.max(pct, 2)}%"></i></div>
-        <p class="card-m">${pct}% · ${m.lastOpened ? ago(m.lastOpened) : 'chưa nghe'}</p>
+        <p class="card-m">${pct}% · ${m.lastOpened ? ago(m.lastOpened) : 'chưa mở'}</p>
       </div>
     </div>
   </article>`;
@@ -188,11 +188,11 @@ function renderHome(all) {
     row.innerHTML = readCard(first);
   } else {
     row.className = 'hscroll one';
-    row.innerHTML = `<div class="card empty-card"><b>Tủ sách đang trống</b><span>Thêm tệp EPUB, PDF, DOCX, TXT hoặc dán chữ để nghe.</span>
+    row.innerHTML = `<div class="card empty-card"><b>Tủ sách đang trống</b><span>Thêm tệp EPUB, PDF, DOCX, TXT hoặc dán chữ để đọc và nghe.</span>
       <div class="empty-btns"><label class="btn primary sm" for="fileIn"><svg class="ic"><use href="#i-plus"/></svg>Thêm sách</label>
       <button class="btn sm" type="button" data-go="studio">Mở phòng thu</button></div></div>`;
   }
-  $('#readingRow').parentElement.querySelector('h2').textContent = reading.length ? 'Đang đọc' : 'Bắt đầu nghe';
+  $('#readingRow').parentElement.querySelector('h2').textContent = reading.length ? 'Đang đọc' : 'Bắt đầu đọc';
 
   const recent = [...all].sort((a, b) => b.added - a.added).slice(0, 4);
   $('#secRecent').hidden = !recent.length;
@@ -224,7 +224,7 @@ function renderStudioList(all) {
   const list = all.filter(b => b.format === 'VĂN BẢN' && !b.sample).sort((a, b) => b.added - a.added).slice(0, 8);
   $('#secStudioList').hidden = !list.length;
   $('#studioList').innerHTML = list.map(m => `<button class="row-item" type="button" data-open="${m.id}">
-      ${coverArt(m, 'sm')}<span class="row-b"><b>${esc(m.title)}</b><small>${ago(m.added)} · ${m.lastOpened ? pctOf(m) + '%' : 'chưa nghe'}</small></span>
+      ${coverArt(m, 'sm')}<span class="row-b"><b>${esc(m.title)}</b><small>${ago(m.added)} · ${m.lastOpened ? pctOf(m) + '%' : 'chưa mở'}</small></span>
       <svg class="ic st"><use href="#i-chev"/></svg></button>`).join('');
 }
 function studioCount() {
@@ -354,10 +354,10 @@ function bookMenu(id) {
   const m = allBooks.find(b => b.id === id); if (!m) return;
   const pct = pctOf(m);
   sheet({
-    head: sheetHead(m, [subLine(m), m.lastOpened ? `đã nghe ${pct}%` : 'chưa nghe'].filter(Boolean).join(' · ')),
+    head: sheetHead(m, [subLine(m), m.lastOpened ? `đã đọc ${pct}%` : 'chưa mở'].filter(Boolean).join(' · ')),
     actions: [
-      { label: m.lastOpened ? 'Nghe tiếp' : 'Bắt đầu nghe', icon: 'i-headphones', attrs: `data-open="${m.id}" data-autoplay="1"` },
-      { label: 'Mở để đọc', icon: 'i-book-open', attrs: `data-open="${m.id}"` },
+      { label: m.lastOpened ? 'Đọc tiếp' : 'Bắt đầu đọc', icon: 'i-book-open', attrs: `data-open="${m.id}"` },
+      { label: m.lastOpened ? 'Nghe tiếp' : 'Nghe sách nói', icon: 'i-headphones', attrs: `data-open="${m.id}" data-autoplay="1"` },
       { label: 'Xoá khỏi tủ sách', icon: 'i-trash', attrs: `data-del="${m.id}"`, danger: true, keep: true }
     ]
   });
@@ -379,9 +379,9 @@ async function refreshCatalog() {
 }
 function aboutSheet() {
   sheet({
-    head: `<span class="about-mark"><svg class="ic"><use href="#i-wave"/></svg></span><div class="sheet-ttl"><b>${APP_NAME}</b><small>Biến sách của bạn thành sách nói</small></div>`,
+    head: `<span class="about-mark"><svg class="ic"><use href="#i-wave"/></svg></span><div class="sheet-ttl"><b>${APP_NAME}</b><small>Đọc sách và nghe sách nói</small></div>`,
     body: `<div class="about">
-      <p>Thêm sách EPUB, PDF, DOCX, TXT hoặc dán chữ ở Phòng thu. Giọng AI tiếng Việt chạy ngay trên điện thoại, nghe được khi tắt màn hình và không cần mạng.</p>
+      <p>Đọc sách EPUB, PDF, DOCX, TXT như trên máy đọc sách: lật trang, chỉnh cỡ chữ, lề và nền trang. Muốn nghe thì bấm nút tai nghe: giọng AI tiếng Việt chạy ngay trên điện thoại, nghe được khi tắt màn hình và không cần mạng.</p>
       <p class="hint">Ứng dụng dùng cho học tập và cá nhân.</p>
       <p class="about-ver">${esc(versionLabel())}</p></div>`,
     actions: [{ label: 'Giọng đọc & hiển thị', icon: 'i-wave-st', run: () => app.openPanel?.('#setDrawer') }]

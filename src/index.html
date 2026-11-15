@@ -110,8 +110,8 @@
           <div class="tool-row">
             <div class="filters" id="filters" role="tablist" aria-label="Lọc sách">
               <button type="button" data-f="all" aria-pressed="true">Tất cả</button>
-              <button type="button" data-f="reading" aria-pressed="false">Đang nghe</button>
-              <button type="button" data-f="new" aria-pressed="false">Chưa nghe</button>
+              <button type="button" data-f="reading" aria-pressed="false">Đang đọc</button>
+              <button type="button" data-f="new" aria-pressed="false">Chưa đọc</button>
               <button type="button" data-f="done" aria-pressed="false">Đã xong</button>
             </div>
           </div>
@@ -171,6 +171,7 @@
     <div class="r-top">
       <button class="iconbtn" id="backBtn" type="button" aria-label="Về tủ sách"><svg class="ic"><use href="#i-left"/></svg></button>
       <div class="r-titles"><b id="rBook"></b><span id="rChap"></span></div>
+      <button class="iconbtn" id="modeBtn" type="button" aria-label="Nghe sách này"><svg class="ic st"><use href="#i-headphones"/></svg></button>
       <button class="iconbtn" id="bmBtn" type="button" aria-label="Đánh dấu câu này" aria-pressed="false"><svg class="ic"><use href="#i-bookmark"/></svg></button>
       <button class="iconbtn" id="tocBtn" type="button" aria-label="Mục lục"><svg class="ic"><use href="#i-list"/></svg></button>
       <button class="iconbtn" id="setBtn" type="button" aria-label="Cài đặt đọc"><svg class="ic"><use href="#i-tune"/></svg></button>
@@ -179,6 +180,21 @@
       <article class="r-text" id="text"></article>
     </div>
     <button class="follow" id="followBtn" type="button" hidden>Về chỗ đang đọc</button>
+    <!-- Chế độ Đọc: dòng trạng thái luôn hiện + thanh điều khiển hiện khi chạm giữa trang -->
+    <div class="r-foot" id="readFoot" aria-live="polite"><span id="footPage"></span><span id="footInfo"></span></div>
+    <div class="r-readbar" id="readBar">
+      <div class="seek-row">
+        <span id="pageLbl">1/1</span>
+        <label class="sr" for="pageSeek">Trang trong phần</label>
+        <input type="range" id="pageSeek" min="0" max="0" value="0">
+        <span id="bookPctLbl">0%</span>
+      </div>
+      <div class="rb-row">
+        <button class="iconbtn" id="rChPrev" type="button" aria-label="Phần trước"><svg class="ic"><use href="#i-prev"/></svg></button>
+        <button class="btn listen-btn" id="listenBtn" type="button"><svg class="ic st"><use href="#i-headphones"/></svg><span>Nghe từ trang này</span></button>
+        <button class="iconbtn" id="rChNext" type="button" aria-label="Phần sau"><svg class="ic"><use href="#i-next"/></svg></button>
+      </div>
+    </div>
     <div class="r-player">
       <div class="seek-row">
         <span id="posLbl">0/0</span>
@@ -222,7 +238,7 @@
 
 <!-- Settings drawer -->
 <aside class="drawer" id="setDrawer" hidden aria-label="Cài đặt">
-  <header><h3>Giọng đọc &amp; hiển thị</h3><button class="iconbtn" data-close type="button" aria-label="Đóng"><svg class="ic"><use href="#i-close"/></svg></button></header>
+  <header><h3>Đọc &amp; nghe</h3><button class="iconbtn" data-close type="button" aria-label="Đóng"><svg class="ic"><use href="#i-close"/></svg></button></header>
   <div class="body">
     <div class="field">
       <span class="lbl">Giọng đọc</span>
@@ -262,21 +278,33 @@
       </div>
     </div>
     <!-- [GIỌNG ĐỌC] kết thúc -->
-    <div class="field">
+    <div class="field disp">
       <span class="lbl">Nền trang</span>
       <div class="seg" id="rtSeg">
         <button type="button" data-v="auto">Theo máy</button><button type="button" data-v="light">Sáng</button><button type="button" data-v="paper">Giấy</button><button type="button" data-v="night">Đêm</button>
       </div>
     </div>
-    <div class="field">
+    <div class="field disp">
+      <span class="lbl">Cách đọc</span>
+      <div class="seg two" id="flowSeg"><button type="button" data-v="page">Lật trang</button><button type="button" data-v="scroll">Cuộn dọc</button></div>
+    </div>
+    <div class="field disp">
+      <span class="lbl">Lề trang</span>
+      <div class="seg three" id="marginSeg"><button type="button" data-v="s">Hẹp</button><button type="button" data-v="m">Vừa</button><button type="button" data-v="l">Rộng</button></div>
+    </div>
+    <div class="field disp">
+      <span class="lbl">Căn chữ</span>
+      <div class="seg two" id="alignSeg"><button type="button" data-v="left">Thẳng trái</button><button type="button" data-v="justify">Đều hai bên</button></div>
+    </div>
+    <div class="field disp">
       <span class="lbl">Kiểu chữ</span>
       <div class="seg two" id="faceSeg"><button type="button" data-v="serif">Có chân</button><button type="button" data-v="sans">Không chân</button></div>
     </div>
-    <div class="field">
+    <div class="field disp">
       <label for="fsIn">Cỡ chữ <output id="fsOut">20</output></label>
       <input type="range" id="fsIn" min="14" max="32" step="1">
     </div>
-    <div class="field">
+    <div class="field disp">
       <label for="lhIn">Giãn dòng <output id="lhOut">1.75</output></label>
       <input type="range" id="lhIn" min="1.4" max="2.3" step="0.05">
     </div>

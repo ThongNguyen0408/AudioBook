@@ -5,6 +5,18 @@ Số phiên bản hiện trong app (nút ⓘ ở Trang chủ), trong tên tệp 
 
 Cách đánh số `A.B.C`: sửa lỗi nhỏ tăng `C`, thêm tính năng tăng `B`, thay đổi lớn tăng `A`.
 
+## 1.3.0 (15/11/2026)
+
+- **Chế độ Đọc** kiểu máy đọc sách, là chế độ mặc định khi mở sách:
+  - Lật trang: chạm cạnh phải/trái hoặc vuốt ngang để sang trang, chạm giữa trang để hiện/ẩn menu.
+  - Có thể chọn đọc kiểu cuộn dọc thay vì lật trang.
+  - Dòng trạng thái cuối trang: số trang trong phần, phần trăm cuốn sách, thời gian đọc còn lại.
+  - Chỉnh lề trang (hẹp/vừa/rộng) và căn chữ (thẳng trái/đều hai bên), cùng nền trang, kiểu chữ, cỡ chữ, giãn dòng.
+  - Đổi cỡ chữ, lề hay xoay màn hình vẫn giữ đúng chỗ đang đọc.
+- **Nghe khi muốn**: bấm "Nghe từ trang này" để giọng đọc đọc tiếp từ trang đang xem, trang tự lật theo giọng đọc.
+  Nút tai nghe ở thanh trên chuyển sang chế độ Nghe (thanh phát lớn như trước).
+- Tủ sách: "Đọc tiếp" là lựa chọn đầu tiên, "Nghe tiếp" ngay bên dưới.
+
 ## 1.2.0 (15/11/2026)
 
 - Giọng mới **Thục Đoan** (nữ, miền Nam, phong cách kể chuyện) của VieNeu-TTS, chạy ngay trên điện thoại,
