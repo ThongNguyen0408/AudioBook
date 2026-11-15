@@ -45,7 +45,23 @@ object VoiceManager {
     private const val SEA_G2P_DICT =
         "https://raw.githubusercontent.com/pnnbao97/sea-g2p/e825173f235d08ea19315b2b279fb11153b44cea/python/sea_g2p/sea_g2p.bin"
 
-    val CATALOG = listOf(
+    /**
+     * Giọng đang được bật cho người dùng. TẠM THỜI để trống: app chỉ còn giọng có sẵn của Android.
+     * Muốn bật lại một giọng, thêm id của nó vào đây (ví dụ NANO_ID hoặc "vits-piper-vi_VN-vais1000-medium").
+     */
+    private val VISIBLE: Set<String> = emptySet()
+
+    /** Danh sách giọng hiện cho người dùng. */
+    val CATALOG: List<VoiceInfo> get() = ALL.filter { it.id in VISIBLE }
+
+    fun isVisible(id: String) = id in VISIBLE
+
+    /** Xoá tệp của các giọng đang bị ẩn (người dùng không còn nút nào để xoá chúng). Chạy ở luồng nền. */
+    fun purgeHidden(ctx: Context) {
+        root(ctx).listFiles()?.forEach { d -> if (d.isDirectory && d.name !in VISIBLE) d.deleteRecursively() }
+    }
+
+    private val ALL = listOf(
         VoiceInfo(
             "vits-piper-vi_VN-vais1000-medium", "VAIS 1000",
             "Chất lượng vừa, tự nhiên nhất trong ba giọng. Cần máy khá một chút."
@@ -90,7 +106,7 @@ object VoiceManager {
 
     fun root(ctx: Context) = File(ctx.filesDir, "voices").apply { mkdirs() }
 
-    fun find(id: String) = CATALOG.firstOrNull { it.id == id }
+    fun find(id: String) = ALL.firstOrNull { it.id == id }
 
     fun paths(ctx: Context, id: String): VoicePaths? {
         val d = File(root(ctx), id)

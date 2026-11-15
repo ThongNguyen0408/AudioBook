@@ -59,7 +59,9 @@ object Player {
             prefs.getString("ambType", "off"), prefs.getFloat("ambVolume", 0.35f),
             prefs.getBoolean("ambAlone", false), preview = false
         )
-        if (voiceId != "system" && !VoiceManager.isInstalled(app, voiceId)) voiceId = "system"
+        if (voiceId != "system" && !(VoiceManager.isVisible(voiceId) && VoiceManager.isInstalled(app, voiceId))) voiceId = "system"
+        // Giọng đang bị ẩn không còn nút xoá trong giao diện: dọn tệp của chúng cho nhẹ máy
+        Thread { try { VoiceManager.purgeHidden(app) } catch (_: Exception) {} }.start()
     }
 
     val currentChapterTitle get() = chapters.getOrNull(ch)?.title ?: ""
