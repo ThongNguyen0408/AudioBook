@@ -29,7 +29,11 @@ data class VoiceInfo(
     val downloadMb: Int = 0                         // dung lượng phải tải (để báo trước cho người dùng)
 )
 
-/** Một tệp của gói giọng nhiều tệp: tên lưu trong máy, đường tải, dung lượng ước chừng (byte). */
+/**
+ * Một tệp của gói giọng nhiều tệp: tên lưu trong máy, đường tải, dung lượng ước chừng (byte).
+ * Tệp được coi là đã tải đủ khi lớn hơn một nửa con số này, nên với tệp nhỏ phải ghi số thấp hơn thực tế
+ * (config.json thật chỉ vài KB: ghi quá cao thì tải xong vẫn bị báo "thiếu tệp").
+ */
 class VoiceFile(val name: String, val url: String, val approx: Long)
 
 /**
@@ -83,8 +87,8 @@ object VoiceManager {
     )
 
     private val NANO_FILES = listOf(
-        VoiceFile("config.json", NANO_HF + "config.json", 20_000),
-        VoiceFile("constants.npz", NANO_HF + "constants.npz", 100_000),
+        VoiceFile("config.json", NANO_HF + "config.json", 1_000),
+        VoiceFile("constants.npz", NANO_HF + "constants.npz", 50_000),
         VoiceFile("duration_predictor.onnx", NANO_HF + "duration_predictor.onnx", 700_000),
         VoiceFile("text_encoder.onnx", NANO_HF + "text_encoder.onnx", 26_500_000),
         VoiceFile("sea_g2p.bin", SEA_G2P_DICT, 62_830_000),
