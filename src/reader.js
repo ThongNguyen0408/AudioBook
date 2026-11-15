@@ -310,7 +310,17 @@ function tickSleep() {
 }
 
 /* ================= Ngăn kéo / hộp thoại ================= */
-function openPanel(id) {
+/** Thẻ cài đặt đang chọn ("read" | "listen"); mở lại cài đặt từ tủ sách sẽ về thẻ dùng gần nhất. */
+let setTab = 'read';
+function showSetTab(tab) {
+  setTab = tab === 'listen' ? 'listen' : 'read';
+  $('#setDrawer').dataset.tab = setTab;
+  $('#setTabRead').setAttribute('aria-selected', setTab === 'read');
+  $('#setTabListen').setAttribute('aria-selected', setTab === 'listen');
+  $('#setDrawer .body').scrollTop = 0;
+}
+/** Mở ngăn kéo. Với cài đặt: tab = "read" | "listen" (bỏ trống: trong trình đọc theo chế độ đang dùng). */
+function openPanel(id, tab) {
   closePanels(); $('#scrim').hidden = false; $(id).hidden = false;
   if (id === '#tocDrawer') {
     $('#tocList').innerHTML = R.prep.map((c, i) =>
@@ -318,7 +328,10 @@ function openPanel(id) {
     app.renderBookmarks?.(); app.showTab?.(false);
     $('#tocList .cur')?.scrollIntoView({ block: 'center' });
   }
-  if (id === '#setDrawer') { $('#setDrawer').classList.toggle('read-first', mode() === 'read'); syncSettingsUI(); app.renderVoices?.(); }
+  if (id === '#setDrawer') {
+    showSetTab(tab || ($('#readView').hidden ? setTab : mode()));
+    syncSettingsUI(); app.renderVoices?.();
+  }
 }
 function closePanels() {
   for (const el of document.querySelectorAll('.drawer, .modal, .sheet')) el.hidden = true;
@@ -355,7 +368,8 @@ export function init() {
 
   $('#backBtn').addEventListener('click', closeBook);
   $('#tocBtn').addEventListener('click', () => openPanel('#tocDrawer'));
-  $('#setBtn').addEventListener('click', () => openPanel('#setDrawer'));
+  $('#setBtn').addEventListener('click', () => openPanel('#setDrawer', mode()));
+  $('#setDrawer .tabs').addEventListener('click', e => { const b = e.target.closest('[data-settab]'); if (b) showSetTab(b.dataset.settab); });
   $('#playBtn').addEventListener('click', toggle);
   $('#sPrev').addEventListener('click', () => goSentence(R.idx - 1));
   $('#sNext').addEventListener('click', () => goSentence(R.idx + 1));

@@ -237,8 +237,12 @@
 </aside>
 
 <!-- Settings drawer -->
-<aside class="drawer" id="setDrawer" hidden aria-label="Cài đặt">
-  <header><h3>Đọc &amp; nghe</h3><button class="iconbtn" data-close type="button" aria-label="Đóng"><svg class="ic"><use href="#i-close"/></svg></button></header>
+<aside class="drawer" id="setDrawer" hidden aria-label="Cài đặt" data-tab="read">
+  <header>
+    <div class="tabs" role="tablist" aria-label="Nhóm cài đặt">
+      <button type="button" role="tab" id="setTabRead" data-settab="read" aria-selected="true"><svg class="ic st"><use href="#i-book-open"/></svg>Đọc</button>
+      <button type="button" role="tab" id="setTabListen" data-settab="listen" aria-selected="false"><svg class="ic st"><use href="#i-headphones"/></svg>Nghe</button>
+    </div><button class="iconbtn" data-close type="button" aria-label="Đóng"><svg class="ic"><use href="#i-close"/></svg></button></header>
   <div class="body">
     <div class="field">
       <span class="lbl">Giọng đọc</span>

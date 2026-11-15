@@ -384,7 +384,10 @@ function aboutSheet() {
       <p>Đọc sách EPUB, PDF, DOCX, TXT như trên máy đọc sách: lật trang, chỉnh cỡ chữ, lề và nền trang. Muốn nghe thì bấm nút tai nghe: giọng AI tiếng Việt chạy ngay trên điện thoại, nghe được khi tắt màn hình và không cần mạng.</p>
       <p class="hint">Ứng dụng dùng cho học tập và cá nhân.</p>
       <p class="about-ver">${esc(versionLabel())}</p></div>`,
-    actions: [{ label: 'Giọng đọc & hiển thị', icon: 'i-wave-st', run: () => app.openPanel?.('#setDrawer') }]
+    actions: [
+      { label: 'Cài đặt đọc', icon: 'i-book-open', run: () => app.openPanel?.('#setDrawer', 'read') },
+      { label: 'Cài đặt nghe (giọng đọc)', icon: 'i-wave-st', run: () => app.openPanel?.('#setDrawer', 'listen') }
+    ]
   });
 }
 
@@ -406,7 +409,7 @@ export function init() {
   });
   $('#aboutBtn').addEventListener('click', aboutSheet);
   $('#profileBtn').addEventListener('click', () => app.openPanel?.('#setDrawer'));
-  $('#stVoice').addEventListener('click', () => app.openPanel?.('#setDrawer'));
+  $('#stVoice').addEventListener('click', () => app.openPanel?.('#setDrawer', 'listen'));
   $('#noteChip').addEventListener('click', () => app.openNotebook?.());
   $('#statChip').addEventListener('click', async () => {
     if (app.stats?.openGoal) { app.stats.openGoal(); return; } // biểu đồ 7 ngày + đặt mục tiêu (vùng TÍNH NĂNG SÁCH)

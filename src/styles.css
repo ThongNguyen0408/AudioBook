@@ -438,8 +438,9 @@ body.reading .toast{bottom:calc(160px + var(--safe-b))}
 #readView[data-mode="read"][data-flow="page"] .ch-head{break-inside:avoid}
 #readView[data-mode="read"][data-flow="scroll"] .r-text{padding-bottom:40px}
 
-/* Cài đặt mở từ chế độ Đọc: mục hiển thị lên trước, mục giọng đọc xuống sau */
-#setDrawer.read-first .body{display:flex;flex-direction:column}
-#setDrawer.read-first .body>*{order:2}
-#setDrawer.read-first .body>.disp{order:1}
+/* Cài đặt tách hai thẻ: "Đọc" (hiển thị trang) và "Nghe" (giọng đọc, tốc độ, nhạc nền…) */
+#setDrawer[data-tab="read"] .body>.field:not(.disp),
+#setDrawer[data-tab="listen"] .body>.disp{display:none}
+#setDrawer .tabs button{display:inline-flex;align-items:center;gap:6px}
+#setDrawer .tabs .ic{width:16px;height:16px}
 .seg.three{grid-template-columns:repeat(3,1fr)}

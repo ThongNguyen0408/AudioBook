@@ -15,6 +15,8 @@ Cách đánh số `A.B.C`: sửa lỗi nhỏ tăng `C`, thêm tính năng tăng 
   - Đổi cỡ chữ, lề hay xoay màn hình vẫn giữ đúng chỗ đang đọc.
 - **Nghe khi muốn**: bấm "Nghe từ trang này" để giọng đọc đọc tiếp từ trang đang xem, trang tự lật theo giọng đọc.
   Nút tai nghe ở thanh trên chuyển sang chế độ Nghe (thanh phát lớn như trước).
+- Cài đặt tách hai thẻ: **Đọc** (nền trang, cách đọc, lề, căn chữ, kiểu chữ, cỡ chữ, giãn dòng) và
+  **Nghe** (giọng đọc, tốc độ, nhạc nền, sửa cách đọc). Mở cài đặt khi đang đọc thì vào thẻ Đọc, khi đang nghe thì vào thẻ Nghe.
 - Tủ sách: "Đọc tiếp" là lựa chọn đầu tiên, "Nghe tiếp" ngay bên dưới.
 
 ## 1.2.0 (15/11/2026)
