@@ -64,6 +64,9 @@ dependencies {
     // (GenerationConfig.phonemeCodepoints), không tự đọc chữ được nữa. Gói này kèm sẵn
     // espeak-ng-data trong assets (giống hệt bản trong gói giọng).
     implementation 'com.github.csukuangfj.piper-phonemize:piper-phonemize:v1.5.9'
+    // Lớp Java của ONNX Runtime cho giọng VieNeu Nano (scripts/fetch-sherpa.sh tải về libs/).
+    // Không lấy qua Maven vì gói Maven kèm libonnxruntime.so trùng tên với bản của sherpa-onnx.
+    implementation files('libs/onnxruntime-android.jar')
     // Thư viện sherpa-onnx: các file .so nằm trong src/main/jniLibs và Tts.kt nằm trong
     // src/main/java/com/k2fsa/sherpa/onnx. Cả hai do scripts/fetch-sherpa.sh tải về.
 }

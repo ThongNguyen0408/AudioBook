@@ -10,6 +10,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import kotlin.math.min
 
 /**
  * Đường dẫn tới 2 thành phần của một giọng Piper.
@@ -22,8 +23,14 @@ data class VoiceInfo(
     val id: String,          // trùng tên gói trên GitHub của sherpa-onnx
     val name: String,
     val desc: String,
-    val speakers: Int = 1
+    val speakers: Int = 1,
+    val kind: String = "piper",                     // "piper" (sherpa-onnx) hoặc "nano" (VieNeu-TTS v3 Nano)
+    val speakerNames: List<String> = emptyList(),   // tên từng người đọc, nếu có
+    val downloadMb: Int = 0                         // dung lượng phải tải (để báo trước cho người dùng)
 )
+
+/** Một tệp của gói giọng nhiều tệp: tên lưu trong máy, đường tải, dung lượng ước chừng (byte). */
+class VoiceFile(val name: String, val url: String, val approx: Long)
 
 /**
  * Quản lý giọng AI: danh sách, tải về, giải nén, xoá.
@@ -44,8 +51,39 @@ object VoiceManager {
         VoiceInfo(
             "vits-piper-vi_VN-vivos-x_low", "VIVOS",
             "Rất nhẹ, có 65 người đọc khác nhau để chọn.", speakers = 65
+        ),
+        VoiceInfo(
+            NANO_ID, "VieNeu Nano · giọng miền Nam (thử nghiệm)",
+            "Giọng miền Nam tự nhiên hơn, tự đọc số, ngày tháng và từ tiếng Anh. Rất nặng: tải khoảng 345 MB, " +
+                "cần máy mạnh; máy yếu sẽ bị ngắt quãng giữa các câu.",
+            speakers = 2, kind = "nano", speakerNames = listOf("Adam (nam)", "Ái Hân (nữ)"), downloadMb = 345
         )
     )
+
+    const val NANO_ID = "vieneu-v3-nano"
+    private const val NANO_HF = "https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Nano/resolve/main/"
+    // Từ điển phát âm của sea-g2p: lấy đúng commit mà libseag2p_jni.so được build (xem native/seag2p/Cargo.toml)
+    private const val SEA_G2P_DICT =
+        "https://raw.githubusercontent.com/pnnbao97/sea-g2p/e825173f235d08ea19315b2b279fb11153b44cea/python/sea_g2p/sea_g2p.bin"
+    private val NANO_FILES = listOf(
+        VoiceFile("config.json", NANO_HF + "config.json", 20_000),
+        VoiceFile("constants.npz", NANO_HF + "constants.npz", 100_000),
+        VoiceFile("duration_predictor.onnx", NANO_HF + "duration_predictor.onnx", 700_000),
+        VoiceFile("text_encoder.onnx", NANO_HF + "text_encoder.onnx", 26_500_000),
+        VoiceFile("sea_g2p.bin", SEA_G2P_DICT, 62_830_000),
+        VoiceFile("codec_decoder.onnx", NANO_HF + "codec_decoder.onnx", 99_300_000),
+        VoiceFile("vector_estimator.onnx", NANO_HF + "vector_estimator.onnx", 155_100_000)
+    )
+
+    /** Thư mục giọng Nano nếu đã tải đủ tệp, ngược lại null. */
+    fun nanoDir(ctx: Context): File? {
+        val d = File(root(ctx), NANO_ID)
+        return if (NANO_FILES.all { File(d, it.name).length() > it.approx / 2 }) d else null
+    }
+
+    /** Đã có đủ tệp của giọng (chưa chắc đã đọc thử được). */
+    private fun hasFiles(ctx: Context, id: String) =
+        if (find(id)?.kind == "nano") nanoDir(ctx) != null else paths(ctx, id) != null
 
     private fun url(id: String) = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/$id.tar.bz2"
 
@@ -68,10 +106,10 @@ object VoiceManager {
 
     /** Giọng chỉ được coi là đã cài khi đủ tệp VÀ đã nạp thử thành công (có tệp đánh dấu .ok). */
     fun isInstalled(ctx: Context, id: String) =
-        File(File(root(ctx), id), OK_MARK).isFile && paths(ctx, id) != null
+        File(File(root(ctx), id), OK_MARK).isFile && hasFiles(ctx, id)
 
     /** Đã có đủ tệp nhưng chưa qua bước đọc thử (ví dụ cài bằng bản app cũ bị lỗi): sửa được mà không cần tải lại. */
-    fun isRepairable(ctx: Context, id: String) = !isInstalled(ctx, id) && paths(ctx, id) != null
+    fun isRepairable(ctx: Context, id: String) = !isInstalled(ctx, id) && hasFiles(ctx, id)
 
     fun sizeMb(ctx: Context, id: String): Int {
         val bytes = File(root(ctx), id).walkTopDown().filter { it.isFile }.sumOf { it.length() }
@@ -94,7 +132,13 @@ object VoiceManager {
      * Lỗi nào cũng được đổi thành IOException có câu giải thích (kể cả lỗi nạp thư viện native).
      */
     fun download(ctx: Context, id: String, progress: (Long, Long) -> Unit) {
-        find(id) ?: throw IOException("Không có giọng $id")
+        val info = find(id) ?: throw IOException("Không có giọng $id")
+        if (info.kind == "nano") {
+            try { downloadNano(ctx, progress) }
+            catch (e: IOException) { throw e }
+            catch (t: Throwable) { throw IOException(t.message ?: t.javaClass.simpleName, t) }
+            return
+        }
         // Giọng đã có đủ tệp nhưng chưa đọc thử được (bản app cũ): thử sửa trước, khỏi tải lại
         paths(ctx, id)?.let { p ->
             if (!isInstalled(ctx, id)) {
@@ -110,6 +154,81 @@ object VoiceManager {
             throw IOException(t.message ?: t.javaClass.simpleName, t)
         }
     }
+
+    /** Mở kết nối tải, tự đi theo chuyển hướng (kể cả đường dẫn tương đối và đổi máy chủ). */
+    private fun open(url: String): HttpURLConnection {
+        var cur = URL(url)
+        var hops = 0
+        while (true) {
+            val conn = cur.openConnection() as HttpURLConnection
+            conn.connectTimeout = 20_000; conn.readTimeout = 30_000
+            conn.instanceFollowRedirects = false
+            val code = conn.responseCode
+            if (code in 301..308 && hops++ < 6) {
+                val next = conn.getHeaderField("Location"); conn.disconnect()
+                cur = URL(cur, next ?: throw IOException("Máy chủ chuyển hướng thiếu địa chỉ"))
+                continue
+            }
+            if (code != 200) { conn.disconnect(); throw IOException("Máy chủ trả về mã $code khi tải ${cur.path.substringAfterLast('/')}") }
+            return conn
+        }
+    }
+
+    /**
+     * Tải gói giọng VieNeu Nano (7 tệp, ~345 MB). Tệp nào tải xong được giữ lại,
+     * nên mất mạng giữa chừng thì lần sau chỉ tải tiếp các tệp còn thiếu.
+     */
+    private fun downloadNano(ctx: Context, progress: (Long, Long) -> Unit) {
+        val dir = File(root(ctx), NANO_ID).apply { mkdirs() }
+        File(dir, OK_MARK).delete()
+        val free = dir.usableSpace
+        val total = NANO_FILES.sumOf { it.approx }
+        val have = NANO_FILES.filter { File(dir, it.name).isFile }.sumOf { it.approx }
+        if (free < (total - have) + 60_000_000L)
+            throw IOException("Máy không đủ chỗ trống: cần khoảng ${(total - have) / 1_000_000 + 60} MB, còn ${free / 1_000_000} MB")
+        var done = 0L; var lastEmit = 0L
+        for (f in NANO_FILES) {
+            val dest = File(dir, f.name)
+            if (dest.isFile && dest.length() > f.approx / 2) { done += f.approx; progress(done, total); continue }
+            val part = File(dir, f.name + ".part")
+            val conn = open(f.url)
+            try {
+                val len = conn.getHeaderField("Content-Length")?.toLongOrNull() ?: -1L
+                var got = 0L
+                conn.inputStream.use { input ->
+                    FileOutputStream(part).use { out ->
+                        val buf = ByteArray(128 * 1024)
+                        while (true) {
+                            val n = input.read(buf); if (n < 0) break
+                            out.write(buf, 0, n); got += n
+                            val now = System.currentTimeMillis()
+                            if (now - lastEmit > 300) { lastEmit = now; progress(min(done + got, total - 1), total) }
+                        }
+                    }
+                }
+                if (len > 0 && got != len) throw IOException("Tải ${f.name} bị đứt giữa chừng. Bấm Tải về lần nữa để tải tiếp.")
+                dest.delete()
+                if (!part.renameTo(dest)) throw IOException("Không lưu được ${f.name} vào bộ nhớ")
+            } finally {
+                conn.disconnect(); part.delete()
+            }
+            done += f.approx
+            progress(min(done, total - 1), total)
+        }
+        progress(total, total)
+        val d = nanoDir(ctx) ?: throw IOException("Gói giọng tải về thiếu tệp cần thiết")
+        progress(-1, -1) // đang đọc thử giọng
+        try {
+            val rtf = NanoEngine.selfTest(ctx, d)
+            File(dir, OK_MARK).writeText("%.2f".format(java.util.Locale.US, rtf))
+        } catch (t: Throwable) {
+            throw IOException("Giọng tải về chưa đọc thử được. ${t.message ?: t.javaClass.simpleName}", t)
+        }
+    }
+
+    /** Tốc độ đo được lúc đọc thử giọng Nano: thời gian tạo / thời lượng âm thanh (dưới 1 là kịp đọc liền mạch). 0 nếu chưa đo. */
+    fun nanoSpeed(ctx: Context): Float =
+        try { File(File(root(ctx), NANO_ID), OK_MARK).readText().trim().toFloat().takeIf { it < 100f } ?: 0f } catch (_: Exception) { 0f }
 
     private fun downloadFresh(ctx: Context, id: String, progress: (Long, Long) -> Unit) {
         val root = root(ctx)

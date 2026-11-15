@@ -7,4 +7,7 @@ www/
 plugins/sherpa-tts/android/src/main/jniLibs/
 plugins/sherpa-tts/android/src/main/java/com/k2fsa/
 plugins/sherpa-tts/android/build/
+plugins/sherpa-tts/android/libs/
+# Kết quả build cầu nối sea-g2p (scripts/build-seag2p.sh)
+plugins/sherpa-tts/native/seag2p/target/
 .DS_Store

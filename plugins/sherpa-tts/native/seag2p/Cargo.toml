@@ -1,0 +1,23 @@
+# Cầu nối JNI cho bộ chuyển chữ tiếng Việt thành âm vị sea-g2p (Rust, Apache-2.0),
+# dùng cho giọng VieNeu-TTS v3 Nano. Build ra libseag2p_jni.so bằng scripts/build-seag2p.sh.
+[package]
+name = "seag2p-jni"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "seag2p_jni"
+crate-type = ["cdylib"]
+
+[dependencies]
+jni = { version = "0.21", default-features = false }
+# Ghim theo commit: tệp từ điển sea_g2p.bin mà app tải về cũng lấy đúng commit này (xem VoiceManager.kt).
+sea-g2p-rs = { git = "https://github.com/pnnbao97/sea-g2p", rev = "e825173f235d08ea19315b2b279fb11153b44cea", default-features = false }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+panic = "unwind"

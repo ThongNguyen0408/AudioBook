@@ -49,10 +49,18 @@ async function renderVoices() {
     if (v.id === 'system') btns = sel ? '' : `<button class="btn sm" type="button" data-use="system">Dùng giọng này</button>`;
     else if (d) btns = `<span class="hint">Đang tải… ${d.pct}%</span>`;
     else if (v.repairable) btns = `<button class="btn sm primary" type="button" data-dl="${v.id}">Sửa giọng</button><button class="btn sm ghost" type="button" data-rm="${v.id}">Xoá</button>`;
-    else if (!v.installed) btns = `<button class="btn sm primary" type="button" data-dl="${v.id}">Tải về</button>`;
+    else if (!v.installed) btns = `<button class="btn sm primary" type="button" data-dl="${v.id}">Tải về${v.downloadMb ? ` (${v.downloadMb} MB)` : ''}</button>`;
     else btns = (sel ? '' : `<button class="btn sm" type="button" data-use="${v.id}">Dùng giọng này</button>`) +
       `<button class="btn sm ghost" type="button" data-rm="${v.id}">Xoá (${v.sizeMb} MB)</button>`;
-    const speaker = sel && v.speakers > 1
+    const names = v.speakerNames || [];
+    // Tốc độ đo trên chính máy này lúc đọc thử: dưới 1 là kịp đọc liền mạch
+    const speed = v.installed && v.speed > 0
+      ? `<p class="hint">Trên máy này: tạo 1 giây giọng đọc mất ${v.speed.toFixed(1).replace('.', ',')} giây. ${
+          v.speed < 0.8 ? 'Đọc liền mạch được.' : v.speed < 1.2 ? 'Sát ngưỡng, có thể hơi ngắt giữa các câu.' : 'Máy này chậm với giọng này, sẽ bị ngắt giữa các câu.'}</p>` : '';
+    const speaker = sel && names.length > 1
+      ? `<label class="lbl" for="spkSel">Người đọc</label>
+         <select id="spkSel">${names.map((n, i) => `<option value="${i}"${i === r.speaker ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`
+      : sel && v.speakers > 1
       ? `<label class="lbl" for="spkIn">Người đọc số <output id="spkOut">${r.speaker}</output></label>
          <input type="range" id="spkIn" min="0" max="${v.speakers - 1}" step="1" value="${r.speaker}">` : '';
     return `<div class="vitem${sel ? ' sel' : ''}" data-v="${v.id}">
@@ -61,11 +69,13 @@ async function renderVoices() {
       ${d ? `<div class="dl"><i style="width:${d.pct}%"></i></div>` : ''}
       ${!d && lastErr[v.id] ? `<p class="verr" role="alert">${esc(lastErr[v.id])}</p>` : ''}
       ${!d && v.repairable && !lastErr[v.id] ? '<p class="hint">Giọng đã tải nhưng chưa dùng được. Bấm “Sửa giọng” để kiểm tra lại (không cần tải lại).</p>' : ''}
+      ${speed}
       ${speaker}
       <div class="vbtns">${btns}</div></div>`;
   }).join('')}</div>
   <div class="vbtns" style="margin-top:4px"><button class="btn sm" type="button" data-preview><svg class="ic"><use href="#i-play"/></svg>Nghe thử</button></div>`;
 
+  $('#spkSel')?.addEventListener('change', e => player.useVoice(r.current, +e.target.value));
   const spk = $('#spkIn');
   if (spk) {
     spk.addEventListener('input', e => { $('#spkOut').textContent = e.target.value; });
@@ -80,7 +90,7 @@ function updateDownload(e) {
   const txt = document.querySelector(`.vitem[data-v="${e.id}"] .vbtns .hint`);
   if (bar) bar.style.width = pct + '%'; else if (!$('#setDrawer').hidden) renderVoices();
   if (txt) txt.textContent = e.total < 0 ? 'Đang kiểm tra giọng…'
-    : pct >= 100 ? 'Đang giải nén…' : `Đang tải… ${pct}% (${(e.received / 1048576).toFixed(0)} MB)`;
+    : pct >= 100 ? 'Đang hoàn tất…' : `Đang tải… ${pct}% (${(e.received / 1048576).toFixed(0)} MB)`;
 }
 
 async function onVoiceClick(e) {

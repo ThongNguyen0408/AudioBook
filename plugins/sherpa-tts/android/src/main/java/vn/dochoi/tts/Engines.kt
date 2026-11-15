@@ -110,16 +110,12 @@ class SystemEngine(ctx: Context) : Engine {
 }
 
 /* ------------------------------------------------------------------ */
-/* Giọng AI chạy trên máy bằng sherpa-onnx (mô hình Piper/VITS)        */
+/* Phần chung của các giọng AI chạy trên máy: tạo âm thanh rồi tự phát  */
 /* ------------------------------------------------------------------ */
-
-/** Mô hình đã nạp + ngôn ngữ espeak dùng để phiên âm (đọc từ siêu dữ liệu của mô hình, ví dụ "vi"). */
-class LoadedVoice(val tts: OfflineTts, val lang: String)
-
-class SherpaEngine(private val ctx: Context, paths: VoicePaths, private val speaker: Int) : Engine {
+abstract class PcmEngine : Engine {
     // Một luồng tạo âm thanh (nặng), một luồng phát âm thanh, chạy song song:
     // trong lúc câu này đang phát, câu sau đã được tạo sẵn.
-    private val synthExec = Executors.newSingleThreadExecutor()
+    protected val synthExec = Executors.newSingleThreadExecutor()
     private val playExec = Executors.newSingleThreadExecutor()
     private val cache = ConcurrentHashMap<String, Future<GeneratedAudio>>()
 
@@ -128,73 +124,15 @@ class SherpaEngine(private val ctx: Context, paths: VoicePaths, private val spea
     private var track: AudioTrack? = null
     private var trackRate = 0
 
-    // Nạp mô hình mất khoảng 1 giây, làm ở luồng nền
-    private val voice: Future<LoadedVoice> = synthExec.submit(Callable { load(ctx, paths) })
-
-    companion object {
-        private val EMPTY = GeneratedAudio(FloatArray(0), 0)
-
-        /** Nạp mô hình. Lỗi được đổi thành câu tiếng Việt dễ hiểu, kèm chi tiết kỹ thuật. */
-        fun load(ctx: Context, paths: VoicePaths): LoadedVoice {
-            Phonemizer.init(ctx)
-            val tts = try {
-                OfflineTts(
-                    config = OfflineTtsConfig(
-                        model = OfflineTtsModelConfig(
-                            vits = OfflineTtsVitsModelConfig(model = paths.model, tokens = paths.tokens),
-                            numThreads = 2,
-                            debug = false,
-                            provider = "cpu"
-                        )
-                    )
-                )
-            } catch (t: Throwable) {
-                val f = java.io.File(paths.model)
-                throw IllegalStateException(
-                    "Không nạp được mô hình giọng (${f.name}, ${f.length() / 1_048_576} MB): ${t.message ?: t.javaClass.simpleName}"
-                )
-            }
-            val lang = (try { tts.lang() } catch (_: Throwable) { "" }).ifBlank { "vi" }
-            return LoadedVoice(tts, lang)
-        }
-
-        /** Tạo âm thanh cho một câu: phiên âm → đưa âm vị vào mô hình. Câu không có gì để đọc trả về EMPTY. */
-        // Ký hiệu trang trí: espeak sẽ đọc thành "dấu sao", "thăng"… nên bỏ đi
-        private val DECOR = Regex("[*#~_=|<>^•·◆◇■□★☆※]+")
-
-        fun generate(ctx: Context, v: LoadedVoice, text: String, sid: Int, speed: Float): GeneratedAudio {
-            val clean = text.replace(DECOR, " ").trim()
-            // Câu không có chữ hay số nào (ví dụ "* * *", "…"): không có gì để đọc
-            if (clean.none { it.isLetterOrDigit() }) return EMPTY
-            val cps = Phonemizer.phonemize(ctx, clean, v.lang)
-            if (cps.isEmpty()) return EMPTY
-            val cfg = GenerationConfig(sid = sid, speed = speed, phonemeCodepoints = cps)
-            val a = v.tts.generateWithConfig("", cfg)
-            if (a.sampleRate <= 0 || a.samples.isEmpty()) {
-                val ph = cps.joinToString(" | ") { s -> String(s, 0, s.size) }.take(80)
-                throw IllegalStateException(
-                    "Mô hình không tạo ra âm thanh (ngôn ngữ ${v.lang}, người đọc $sid, âm vị: $ph)"
-                )
-            }
-            return a
-        }
-
-        /** Nạp mô hình, đọc thử một câu. Ném lỗi (kèm nguyên nhân thật) nếu giọng không dùng được. */
-        fun selfTest(ctx: Context, paths: VoicePaths) {
-            val v = load(ctx, paths)
-            try {
-                val a = generate(ctx, v, "Xin chào", 0, 1f)
-                if (a.samples.isEmpty()) throw IllegalStateException("Bộ phiên âm không trả về âm vị nào cho \"Xin chào\"")
-            } finally {
-                v.tts.release()
-            }
-        }
-    }
+    /** Tạo âm thanh cho một câu (chạy trên synthExec). Câu không có gì để đọc trả về mảng rỗng. */
+    protected abstract fun synthesize(text: String, rate: Float): GeneratedAudio
+    /** Giải phóng mô hình (chạy trên synthExec). */
+    protected abstract fun releaseModel()
 
     private fun key(text: String, rate: Float) = "$rate|$text"
 
     private fun synth(text: String, rate: Float): Future<GeneratedAudio> =
-        synthExec.submit(Callable { generate(ctx, voice.get(), text, speaker, rate) })
+        synthExec.submit(Callable { synthesize(text, rate) })
 
     override fun prefetch(text: String, rate: Float) {
         if (cache.size > 4) cache.clear()
@@ -275,7 +213,82 @@ class SherpaEngine(private val ctx: Context, paths: VoicePaths, private val spea
     override fun release() {
         stop()
         playExec.execute { try { track?.release() } catch (_: Exception) {}; track = null }
-        synthExec.execute { try { voice.get().tts.release() } catch (_: Throwable) {} }
+        synthExec.execute { try { releaseModel() } catch (_: Throwable) {} }
         playExec.shutdown(); synthExec.shutdown()
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* Giọng AI chạy trên máy bằng sherpa-onnx (mô hình Piper/VITS)        */
+/* ------------------------------------------------------------------ */
+
+/** Mô hình đã nạp + ngôn ngữ espeak dùng để phiên âm (đọc từ siêu dữ liệu của mô hình, ví dụ "vi"). */
+class LoadedVoice(val tts: OfflineTts, val lang: String)
+
+class SherpaEngine(private val ctx: Context, paths: VoicePaths, private val speaker: Int) : PcmEngine() {
+    // Nạp mô hình mất khoảng 1 giây, làm ở luồng nền
+    private val voice: Future<LoadedVoice> = synthExec.submit(Callable { load(ctx, paths) })
+
+    override fun synthesize(text: String, rate: Float) = generate(ctx, voice.get(), text, speaker, rate)
+    override fun releaseModel() { voice.get().tts.release() }
+
+    companion object {
+        private val EMPTY = GeneratedAudio(FloatArray(0), 0)
+
+        /** Nạp mô hình. Lỗi được đổi thành câu tiếng Việt dễ hiểu, kèm chi tiết kỹ thuật. */
+        fun load(ctx: Context, paths: VoicePaths): LoadedVoice {
+            Phonemizer.init(ctx)
+            val tts = try {
+                OfflineTts(
+                    config = OfflineTtsConfig(
+                        model = OfflineTtsModelConfig(
+                            vits = OfflineTtsVitsModelConfig(model = paths.model, tokens = paths.tokens),
+                            numThreads = 2,
+                            debug = false,
+                            provider = "cpu"
+                        )
+                    )
+                )
+            } catch (t: Throwable) {
+                val f = java.io.File(paths.model)
+                throw IllegalStateException(
+                    "Không nạp được mô hình giọng (${f.name}, ${f.length() / 1_048_576} MB): ${t.message ?: t.javaClass.simpleName}"
+                )
+            }
+            val lang = (try { tts.lang() } catch (_: Throwable) { "" }).ifBlank { "vi" }
+            return LoadedVoice(tts, lang)
+        }
+
+        /** Tạo âm thanh cho một câu: phiên âm → đưa âm vị vào mô hình. Câu không có gì để đọc trả về EMPTY. */
+        // Ký hiệu trang trí: espeak sẽ đọc thành "dấu sao", "thăng"… nên bỏ đi
+        private val DECOR = Regex("[*#~_=|<>^•·◆◇■□★☆※]+")
+
+        fun generate(ctx: Context, v: LoadedVoice, text: String, sid: Int, speed: Float): GeneratedAudio {
+            val clean = text.replace(DECOR, " ").trim()
+            // Câu không có chữ hay số nào (ví dụ "* * *", "…"): không có gì để đọc
+            if (clean.none { it.isLetterOrDigit() }) return EMPTY
+            val cps = Phonemizer.phonemize(ctx, clean, v.lang)
+            if (cps.isEmpty()) return EMPTY
+            val cfg = GenerationConfig(sid = sid, speed = speed, phonemeCodepoints = cps)
+            val a = v.tts.generateWithConfig("", cfg)
+            if (a.sampleRate <= 0 || a.samples.isEmpty()) {
+                val ph = cps.joinToString(" | ") { s -> String(s, 0, s.size) }.take(80)
+                throw IllegalStateException(
+                    "Mô hình không tạo ra âm thanh (ngôn ngữ ${v.lang}, người đọc $sid, âm vị: $ph)"
+                )
+            }
+            return a
+        }
+
+        /** Nạp mô hình, đọc thử một câu. Ném lỗi (kèm nguyên nhân thật) nếu giọng không dùng được. */
+        fun selfTest(ctx: Context, paths: VoicePaths) {
+            val v = load(ctx, paths)
+            try {
+                val a = generate(ctx, v, "Xin chào", 0, 1f)
+                if (a.samples.isEmpty()) throw IllegalStateException("Bộ phiên âm không trả về âm vị nào cho \"Xin chào\"")
+            } finally {
+                v.tts.release()
+            }
+        }
     }
 }

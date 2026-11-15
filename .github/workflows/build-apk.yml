@@ -26,6 +26,15 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      # Giữ lại kết quả build Rust (sea-g2p) giữa các lần chạy cho nhanh
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            plugins/sherpa-tts/native/seag2p/target
+          key: seag2p-${{ runner.os }}-${{ hashFiles('plugins/sherpa-tts/native/seag2p/Cargo.toml', 'plugins/sherpa-tts/native/seag2p/src/**') }}
+
       - name: Kiểm tra Android SDK có sẵn
         run: echo "ANDROID_HOME=$ANDROID_HOME" && ls "$ANDROID_HOME/platforms"
 
@@ -47,6 +56,14 @@ jobs:
           ls -lh "$APK"
           unzip -l "$APK" | grep -E "lib/.*\.so|capacitor.plugins.json|public/index.html"
           unzip -p "$APK" assets/capacitor.plugins.json | grep -q SherpaTtsPlugin && echo "OK: plugin SherpaTts có trong APK"
+          # Giọng VieNeu Nano: cần cầu nối sea-g2p, lớp JNI của ONNX Runtime và đúng MỘT bản libonnxruntime.so mỗi kiến trúc
+          for abi in arm64-v8a armeabi-v7a; do
+            for so in libseag2p_jni.so libonnxruntime4j_jni.so libonnxruntime.so libsherpa-onnx-jni.so; do
+              n=$(unzip -l "$APK" | grep -c "lib/$abi/$so" || true)
+              [ "$n" = 1 ] || { echo "LỖI: lib/$abi/$so xuất hiện $n lần trong APK"; exit 1; }
+            done
+          done
+          unzip -l "$APK" | grep -q "assets/vieneu-nano-voices.json" && echo "OK: giọng VieNeu Nano có trong APK"
           VERSION=$(node -p "require('./package.json').version")
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           cp "$APK" AudioBook.apk

@@ -150,6 +150,9 @@ public class SherpaTtsPlugin extends Plugin {
                 o.put("installed", installed);
                 o.put("repairable", !installed && VoiceManager.INSTANCE.isRepairable(getContext(), v.getId()));
                 o.put("speakers", v.getSpeakers());
+                o.put("speakerNames", new JSONArray(v.getSpeakerNames()));
+                o.put("downloadMb", v.getDownloadMb());
+                if (installed && "nano".equals(v.getKind())) o.put("speed", VoiceManager.INSTANCE.nanoSpeed(getContext()));
                 o.put("sizeMb", installed ? VoiceManager.INSTANCE.sizeMb(getContext(), v.getId()) : 0);
                 voices.put(o);
             }

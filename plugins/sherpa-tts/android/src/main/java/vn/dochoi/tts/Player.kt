@@ -162,8 +162,13 @@ object Player {
         val key = "$voiceId#$speaker"
         if (engine == null || key != engineKey) {
             engine?.release()
-            val paths = if (voiceId == "system") null else VoiceManager.paths(app, voiceId)
-            engine = if (paths != null) SherpaEngine(app, paths, speaker) else SystemEngine(app)
+            val nano = if (voiceId == VoiceManager.NANO_ID) VoiceManager.nanoDir(app) else null
+            val paths = if (voiceId == "system" || voiceId == VoiceManager.NANO_ID) null else VoiceManager.paths(app, voiceId)
+            engine = when {
+                nano != null -> NanoEngine(app, nano, speaker)
+                paths != null -> SherpaEngine(app, paths, speaker)
+                else -> SystemEngine(app)
+            }
             engine!!.setVolume(voiceVolume)
             engineKey = key
         }
