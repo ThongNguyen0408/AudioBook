@@ -142,7 +142,8 @@ async function renderChips() {
   chip.hidden = !st;
   if (st) {
     $('#statStreak').textContent = st.streak ?? 0;
-    $('#statMin').textContent = `${Math.round(st.minutes || 0)}/${st.goal || 0} phút`;
+    $('#statMin').textContent = `${Math.round(st.minutes || 0)}/${st.goal || 0} phút nghe`;
+    $('#goalRing').style.setProperty('--p', st.goal ? Math.min(100, Math.round((st.minutes || 0) / st.goal * 100)) : 0);
     chip.classList.toggle('hit', !!st.goal && st.minutes >= st.goal);
     chip.setAttribute('aria-label', `Chuỗi ${st.streak ?? 0} ngày, hôm nay ${Math.round(st.minutes || 0)} trên ${st.goal || 0} phút`);
   }
@@ -201,30 +202,94 @@ function bookRow(m, i = 0) {
   </article>`;
 }
 
+/** Lời chào theo giờ trong ngày + thứ, ngày. */
+function greet() {
+  const d = new Date(), h = d.getHours();
+  const part = h < 11 ? 'Chào buổi sáng' : h < 14 ? 'Chào buổi trưa' : h < 18 ? 'Chào buổi chiều' : 'Chào buổi tối';
+  const wd = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'][d.getDay()];
+  return `${part} · ${wd}, ${d.getDate()}/${d.getMonth() + 1}`;
+}
+/** Thời gian đọc còn lại của cả cuốn (ước chừng 1000 ký tự/phút). */
+function leftLabel(m) {
+  const chars = (app.bookChars?.(m) || 0) * (1 - pctOf(m) / 100);
+  const min = Math.round(chars / 1000);
+  if (min < 1) return 'sắp xong';
+  return min < 60 ? `còn ~${min} phút` : `còn ~${Math.floor(min / 60)} giờ ${min % 60 ? (min % 60) + ' phút' : ''}`.trim();
+}
+/** Thẻ lớn "Tiếp tục đọc" (hoặc lời mời bắt đầu khi chưa đọc cuốn nào). */
+function heroCard(m, kind) {
+  const pct = pctOf(m), playing = R.playing && R.meta?.id === m.id;
+  const eyebrowTxt = playing ? 'Đang nghe' : kind === 'new' ? 'Sách mới trong tủ' : 'Tiếp tục đọc';
+  return `<article class="hero" style="--h:${m.hue ?? hashStr(m.title) % 360}">
+    <button class="hero-cv" type="button" data-open="${m.id}" aria-label="Mở ${esc(m.title)}">${coverArt(m)}</button>
+    <div class="hero-b">
+      <p class="eyebrow">${eyebrowTxt}</p>
+      <h2 class="hero-t">${esc(m.title)}</h2>
+      <p class="hero-s">${esc(subLine(m))}</p>
+      ${kind === 'new' ? `<p class="hero-ch">${(m.chLen || []).length} phần · đọc ~${Math.max(1, Math.round((app.bookChars?.(m) || 0) / 1000))} phút</p>`
+        : `${m.chTitle ? `<p class="hero-ch">${esc(m.chTitle)}</p>` : ''}
+      <div class="hero-prog"><span class="bar"><i style="width:${Math.max(2, pct)}%"></i></span><span>${pct}% · ${leftLabel(m)}</span></div>`}
+      <div class="hero-btns">
+        <button class="btn primary" type="button" data-open="${m.id}"><svg class="ic st"><use href="#i-book-open"/></svg>${kind === 'new' ? 'Đọc' : 'Đọc tiếp'}</button>
+        <button class="btn" type="button" data-open="${m.id}" data-autoplay="1"><svg class="ic st"><use href="#i-headphones"/></svg>${playing ? 'Đang nghe' : 'Nghe'}</button>
+      </div>
+    </div>
+  </article>`;
+}
+/** Ô bìa nhỏ trong hàng cuộn ngang ở Trang chủ. */
+function miniTile(m) {
+  const st = statusOf(m);
+  return `<article class="mtile">
+    ${coverHTML(m).replace(/<\/button>$/, coverProg(m) + '</button>')}
+    <b>${esc(m.title)}</b><small>${st === 'reading' ? pctOf(m) + '% · ' : st === 'new' ? 'Mới · ' : ''}${esc(subLine(m))}</small>
+  </article>`;
+}
+/** Thẻ kệ: bìa xếp chồng + tên kệ + số cuốn. */
+function shelfCard(sh, all) {
+  const books = sh.ids.map(id => all.find(b => b.id === id)).filter(Boolean);
+  const covers = books.slice(0, 3);
+  return `<button class="shelf-card" type="button" data-go="lib" data-filter="shelf:${sh.id}">
+    <span class="stack">${covers.length ? covers.map((b, i) => `<span class="st-cv" style="--i:${i}">${coverArt(b)}</span>`).join('')
+      : '<span class="st-empty"><svg class="ic st"><use href="#i-books"/></svg></span>'}</span>
+    <b>${esc(sh.name)}</b><small>${books.length} cuốn</small></button>`;
+}
+
 function renderHome(all) {
   renderChips();
-  const isDone = m => app.isDone?.(m);
-  const reading = all.filter(b => b.lastOpened && !isDone(b)).sort((a, b) => b.lastOpened - a.lastOpened);
-  if (R.meta && !reading.some(b => b.id === R.meta.id)) reading.unshift(R.meta);
-  const row = $('#readingRow');
-  if (reading.length) {
-    row.className = 'hscroll' + (reading.length === 1 ? ' one' : '');
-    row.innerHTML = reading.slice(0, 6).map(readCard).join('');
-  } else if (all.length) {
-    const first = [...all].sort((a, b) => b.added - a.added)[0];
-    row.className = 'hscroll one';
-    row.innerHTML = readCard(first);
-  } else {
-    row.className = 'hscroll one';
-    row.innerHTML = `<div class="card empty-card"><b>Tủ sách đang trống</b><span>Thêm tệp EPUB, PDF, DOCX, TXT hoặc dán chữ để đọc và nghe.</span>
-      <div class="empty-btns"><label class="btn primary sm" for="fileIn"><svg class="ic"><use href="#i-plus"/></svg>Thêm sách</label>
-      <button class="btn sm" type="button" data-go="studio">Mở phòng thu</button></div></div>`;
-  }
-  $('#readingRow').parentElement.querySelector('h2').textContent = reading.length ? 'Đang đọc' : 'Bắt đầu đọc';
+  $('#helloLbl').textContent = greet();
+  const st = m => statusOf(m);
+  const reading = all.filter(b => st(b) === 'reading').sort((a, b) => b.lastOpened - a.lastOpened);
+  if (R.meta && !reading.some(b => b.id === R.meta.id) && st(R.meta) !== 'done') reading.unshift(R.meta);
 
-  const recent = [...all].sort((a, b) => b.added - a.added).slice(0, 4);
+  // Thẻ lớn
+  const hero = $('#heroBox');
+  if (reading.length) hero.innerHTML = heroCard(reading[0], 'reading');
+  else if (all.length) {
+    const fresh = all.filter(b => st(b) === 'new' && !b.sample).sort((a, b) => b.added - a.added)[0] || [...all].sort((a, b) => b.added - a.added)[0];
+    hero.innerHTML = heroCard(fresh, 'new');
+  } else {
+    hero.innerHTML = `<article class="hero hero-empty">
+      <div class="hero-b"><p class="eyebrow">Bắt đầu</p><h2 class="hero-t">Tủ sách của bạn đang trống</h2>
+        <p class="hero-s">Thêm tệp EPUB, PDF, DOCX, TXT từ máy, hoặc lấy sách miễn phí trong Kho sách. Đọc như sách giấy, nghe bằng giọng AI khi muốn.</p>
+        <div class="hero-btns"><label class="btn primary" for="fileIn"><svg class="ic"><use href="#i-plus"/></svg>Thêm sách</label>
+          <button class="btn" type="button" data-go="catalog"><svg class="ic st"><use href="#i-dl"/></svg>Kho sách</button></div></div></article>`;
+  }
+
+  // Các cuốn đọc dở khác
+  const others = reading.slice(1, 10);
+  $('#secReading').hidden = !others.length;
+  $('#readingRow').innerHTML = others.map(miniTile).join('');
+
+  // Kệ sách
+  const shelves = app.shelves?.list() || [];
+  $('#secShelves').hidden = !shelves.length;
+  $('#shelvesRow').innerHTML = shelves.map(sh => shelfCard(sh, all)).join('');
+
+  // Mới thêm (trừ cuốn đang ở thẻ lớn)
+  const heroId = hero.querySelector('[data-open]')?.dataset.open;
+  const recent = [...all].filter(b => b.id !== heroId && !b.sample).sort((a, b) => b.added - a.added).slice(0, 10);
   $('#secRecent').hidden = !recent.length;
-  $('#recentGrid').innerHTML = recent.map(bookTile).join('');
+  $('#recentGrid').innerHTML = recent.map(miniTile).join('');
 }
 
 /* ---------- Thư viện ---------- */
@@ -429,12 +494,17 @@ function studioCount() {
 }
 
 /* ---------- Nút nghe nhanh (mini player) ---------- */
+let heroT;
 function miniBook() {
   if (R.meta) return R.meta;
   return [...allBooks].filter(b => b.lastOpened && !app.isDone?.(b)).sort((a, b) => b.lastOpened - a.lastOpened)[0] || null;
 }
 let miniId = null;
 function renderMini() {
+  // Trang chủ đang hiện: cập nhật thẻ lớn (đang nghe / tiến độ) theo cuốn đang mở
+  if (!$('#libView').hidden && page === 'home' && allBooks.length) {
+    clearTimeout(heroT); heroT = setTimeout(() => renderHome(LIVE(allBooks)), 300);
+  }
   const m = miniBook(), btn = $('#miniBtn');
   btn.hidden = !m; if (!m) { miniId = null; return; }
   if (miniId !== m.id + (m.cover ? 'i' : '')) { $('#miniCover').innerHTML = coverArt(m, 'round'); miniId = m.id + (m.cover ? 'i' : ''); }
@@ -657,6 +727,12 @@ export function init() {
     const go = e.target.closest('[data-go]');
     if (go) {
       if (go.dataset.sort && app.lib) { app.lib.sort = go.dataset.sort; app.lib.f = 'all'; app.lib.q = ''; renderShelf(allBooks); }
+      if (go.dataset.filter && app.lib) {
+        app.lib.f = go.dataset.filter; app.lib.q = '';
+        if (app.lib.f.startsWith('shelf:')) app.lib.sort = 'shelf';
+        else if (app.lib.sort === 'shelf') app.lib.sort = 'recent';
+        renderShelf(allBooks);
+      }
       goPage(go.dataset.go); return;
     }
     if (e.target.closest('[data-open]')) return; // để reader.js mở sách

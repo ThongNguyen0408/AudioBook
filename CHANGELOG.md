@@ -18,6 +18,12 @@ Cách đánh số `A.B.C`: sửa lỗi nhỏ tăng `C`, thêm tính năng tăng 
 - Cài đặt tách hai thẻ: **Đọc** (nền trang, cách đọc, lề, căn chữ, kiểu chữ, cỡ chữ, giãn dòng) và
   **Nghe** (giọng đọc, tốc độ, nhạc nền, sửa cách đọc). Mở cài đặt khi đang đọc thì vào thẻ Đọc, khi đang nghe thì vào thẻ Nghe.
 - Tủ sách: "Đọc tiếp" là lựa chọn đầu tiên, "Nghe tiếp" ngay bên dưới.
+- **Trang chủ mới**:
+  - Lời chào theo giờ trong ngày; thẻ lớn "Tiếp tục đọc" nhuộm màu theo bìa sách, có chương đang đọc,
+    tiến độ, thời gian đọc còn lại và hai nút Đọc tiếp / Nghe.
+  - Thẻ mục tiêu hôm nay dạng vòng tròn, chuỗi ngày liên tiếp.
+  - Lối tắt: Thêm sách, Kho sách, Phòng thu, Sổ tay.
+  - Hàng "Đọc dở", "Kệ của bạn" (bìa xếp chồng), "Đề cử hôm nay", "Kho sách", "Mới thêm".
 - **Thư viện nâng cấp**:
   - Kệ sách tự tạo (vd. "Muốn đọc"), xếp sách vào kệ, đổi tên/xoá kệ; sách tải từ kho tự có kệ theo thể loại.
   - Xem dạng lưới bìa hoặc dạng danh sách (bìa nhỏ, tác giả, thanh tiến độ, lần mở cuối, định dạng, dung lượng).

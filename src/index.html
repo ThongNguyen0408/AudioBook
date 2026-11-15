@@ -59,27 +59,46 @@
       <!-- Trang chủ -->
       <section class="page" id="pgHome" data-page="home">
         <header class="top">
-          <div class="brand"><h1>AudioBook</h1>
-            <button class="info-btn" id="aboutBtn" type="button" aria-label="Giới thiệu"><svg class="ic st"><use href="#i-info"/></svg></button></div>
+          <div class="brand">
+            <p class="hello" id="helloLbl">Xin chào</p>
+            <h1>AudioBook<button class="info-btn" id="aboutBtn" type="button" aria-label="Giới thiệu"><svg class="ic st"><use href="#i-info"/></svg></button></h1>
+          </div>
           <div class="top-r">
             <div class="theme-pill" id="themePill" role="group" aria-label="Giao diện">
               <button type="button" data-t="dark" aria-label="Giao diện tối"><svg class="ic st"><use href="#i-moon-st"/></svg></button>
               <button type="button" data-t="light" aria-label="Giao diện sáng"><svg class="ic st"><use href="#i-sun"/></svg></button>
             </div>
-            <button class="round-btn" id="profileBtn" type="button" aria-label="Giọng đọc và cài đặt"><svg class="ic st"><use href="#i-user"/></svg></button>
+            <button class="round-btn" id="profileBtn" type="button" aria-label="Cài đặt đọc và nghe"><svg class="ic st"><use href="#i-tune"/></svg></button>
           </div>
         </header>
-        <div class="chips" id="homeChips">
-          <button class="pchip" id="statChip" type="button" hidden><svg class="ic st"><use href="#i-flame"/></svg><b id="statStreak"></b><span id="statMin"></span></button>
-          <button class="pchip" id="noteChip" type="button" hidden><svg class="ic st"><use href="#i-note"/></svg>Sổ tay</button>
-          <button class="pchip" type="button" data-go="lib"><svg class="ic st"><use href="#i-headphones"/></svg>Sách nói</button>
+
+        <!-- Cuốn đang đọc dở gần nhất: thẻ lớn với nút Đọc tiếp / Nghe -->
+        <section class="hero-wrap" id="heroBox" aria-label="Tiếp tục đọc"></section>
+
+        <!-- Mục tiêu hôm nay + lối tắt -->
+        <div class="home-row">
+          <button class="pchip goal-card" id="statChip" type="button" hidden>
+            <span class="goal-ring" id="goalRing" style="--p:0"><svg class="ic st"><use href="#i-flame"/></svg></span>
+            <span class="goal-txt"><small>Hôm nay</small><b id="statMin">0/20 phút</b><span class="goal-streak">Chuỗi <b id="statStreak">0</b> ngày</span></span>
+          </button>
+          <div class="quick" id="homeChips">
+            <label class="qa" for="fileIn"><span class="qa-ic"><svg class="ic"><use href="#i-plus"/></svg></span>Thêm sách</label>
+            <button class="qa" type="button" data-go="catalog"><span class="qa-ic"><svg class="ic st"><use href="#i-dl"/></svg></span>Kho sách</button>
+            <button class="qa" type="button" data-go="studio"><span class="qa-ic"><svg class="ic st"><use href="#i-wave-st"/></svg></span>Phòng thu</button>
+            <button class="qa" id="noteChip" type="button" hidden><span class="qa-ic"><svg class="ic st"><use href="#i-note"/></svg></span>Sổ tay</button>
+          </div>
         </div>
+
         <section class="sec" id="secReading">
-          <div class="sec-h"><h2>Đang đọc</h2></div>
-          <div class="hscroll" id="readingRow"></div>
+          <div class="sec-h"><button type="button" class="sec-link" data-go="lib" data-filter="reading"><h2>Đọc dở</h2><svg class="ic st"><use href="#i-chev"/></svg></button></div>
+          <div class="crow" id="readingRow"></div>
+        </section>
+        <section class="sec" id="secShelves" hidden>
+          <div class="sec-h"><button type="button" class="sec-link" data-go="lib"><h2>Kệ của bạn</h2><svg class="ic st"><use href="#i-chev"/></svg></button></div>
+          <div class="crow shelves-row" id="shelvesRow"></div>
         </section>
         <section class="sec" id="secPicks" hidden>
-          <div class="sec-h"><h2>Đề cử</h2></div>
+          <div class="sec-h"><h2>Đề cử hôm nay</h2></div>
           <div class="hscroll" id="picksRow"></div>
         </section>
         <section class="sec" id="secStore">
@@ -87,8 +106,8 @@
           <div class="hscroll" id="storeRow"></div>
         </section>
         <section class="sec" id="secRecent">
-          <div class="sec-h"><button type="button" class="sec-link" data-go="lib" data-sort="added"><h2>Mới thêm gần đây</h2><svg class="ic st"><use href="#i-chev"/></svg></button></div>
-          <div class="grid" id="recentGrid"></div>
+          <div class="sec-h"><button type="button" class="sec-link" data-go="lib" data-sort="added"><h2>Mới thêm</h2><svg class="ic st"><use href="#i-chev"/></svg></button></div>
+          <div class="crow" id="recentGrid"></div>
         </section>
       </section>
 
