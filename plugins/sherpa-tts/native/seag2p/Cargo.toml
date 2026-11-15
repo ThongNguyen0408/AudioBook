@@ -12,8 +12,10 @@ crate-type = ["cdylib"]
 
 [dependencies]
 jni = { version = "0.21", default-features = false }
-# Ghim theo commit: tệp từ điển sea_g2p.bin mà app tải về cũng lấy đúng commit này (xem VoiceManager.kt).
-sea-g2p-rs = { git = "https://github.com/pnnbao97/sea-g2p", rev = "e825173f235d08ea19315b2b279fb11153b44cea", default-features = false }
+# Mã nguồn sea-g2p do scripts/build-seag2p.sh tải về thư mục sea-g2p-src (đúng một commit, không kèm lịch sử:
+# kho đó chứa tệp từ điển 63 MB qua nhiều phiên bản nên để cargo tự tải cả kho thì rất lâu).
+# Tệp từ điển sea_g2p.bin mà app tải về cũng lấy đúng commit này (xem VoiceManager.kt).
+sea-g2p-rs = { path = "../sea-g2p-src", default-features = false }
 
 [profile.release]
 # Không bật LTO: sea-g2p có bảng luật rất lớn, LTO làm mỗi lần build mất hơn 10 phút cho mỗi kiến trúc.

@@ -6,16 +6,31 @@
 set -euo pipefail
 
 CRATE=plugins/sherpa-tts/native/seag2p
+SRC=plugins/sherpa-tts/native/sea-g2p-src
+SEA_REV=e825173f235d08ea19315b2b279fb11153b44cea   # đổi thì đổi cả SEA_G2P_DICT trong VoiceManager.kt
 JNI=plugins/sherpa-tts/android/src/main/jniLibs
 ABIS="${SHERPA_ABIS:-arm64-v8a armeabi-v7a}"
 API=23
 
-HASH="$(cat "$CRATE/Cargo.toml" "$CRATE/src/lib.rs" | sha256sum | cut -c1-16)"
+HASH="$( (echo "$SEA_REV"; cat "$CRATE/Cargo.toml" "$CRATE/src/lib.rs") | sha256sum | cut -c1-16)"
 ok=1
 for abi in $ABIS; do
   [ -f "$JNI/$abi/libseag2p_jni.so" ] && [ "$(cat "$JNI/$abi/.seag2p" 2>/dev/null)" = "$HASH" ] || ok=0
 done
 if [ "$ok" = 1 ]; then echo "libseag2p_jni.so đã có sẵn, bỏ qua."; exit 0; fi
+
+# Tải mã nguồn sea-g2p: chỉ đúng một commit, bỏ qua tệp lớn (từ điển .bin) không cần cho việc build
+if [ "$(cat "$SRC/.rev" 2>/dev/null)" != "$SEA_REV" ]; then
+  echo "Đang tải mã nguồn sea-g2p ($SEA_REV)…"
+  rm -rf "$SRC"; mkdir -p "$SRC"
+  git -C "$SRC" init -q
+  git -C "$SRC" remote add origin https://github.com/pnnbao97/sea-g2p
+  git -C "$SRC" fetch -q --depth 1 --filter=blob:limit=5m origin "$SEA_REV"
+  git -C "$SRC" sparse-checkout set --no-cone '/Cargo.toml' '/Cargo.lock' '/src/' '/build.rs' '/LICENSE'
+  git -C "$SRC" checkout -q FETCH_HEAD
+  rm -rf "$SRC/.git"
+  echo "$SEA_REV" > "$SRC/.rev"
+fi
 
 command -v cargo >/dev/null || { echo "Thiếu Rust. Cài tại https://rustup.rs rồi chạy lại." >&2; exit 1; }
 

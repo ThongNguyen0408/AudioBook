@@ -252,7 +252,6 @@ dependencies = [
 [[package]]
 name = "sea-g2p-rs"
 version = "0.10.0"
-source = "git+https://github.com/pnnbao97/sea-g2p?rev=e825173f235d08ea19315b2b279fb11153b44cea#e825173f235d08ea19315b2b279fb11153b44cea"
 dependencies = [
  "fancy-regex",
  "memmap2",

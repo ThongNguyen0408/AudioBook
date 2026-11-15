@@ -31,9 +31,8 @@ jobs:
         with:
           path: |
             ~/.cargo/registry
-            ~/.cargo/git
             plugins/sherpa-tts/native/seag2p/target
-          key: seag2p-${{ runner.os }}-${{ hashFiles('plugins/sherpa-tts/native/seag2p/Cargo.toml', 'plugins/sherpa-tts/native/seag2p/src/**') }}
+          key: seag2p-${{ runner.os }}-${{ hashFiles('plugins/sherpa-tts/native/seag2p/Cargo.toml', 'plugins/sherpa-tts/native/seag2p/src/**', 'scripts/build-seag2p.sh') }}
 
       - name: Kiểm tra Android SDK có sẵn
         run: echo "ANDROID_HOME=$ANDROID_HOME" && ls "$ANDROID_HOME/platforms"
