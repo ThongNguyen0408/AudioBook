@@ -23,19 +23,27 @@ import {
   parseBookName, fileExt, SUPPORTED, fmtSize, confirmUrlFromHtml, sizeFromHeaders
 } from './books-drive.js';
 import { mockHttp } from './books-catalog-mock.js';
+import { SEED_FOLDER, SEED_AT, SEED_ITEMS, SEED_SKIP_FOLDERS } from './books-catalog-seed.js';
 
-export const DEFAULT_FOLDER = '1O6oj3is8HbZhldoeLbHL4SIHCFmceXNT';
+export const DEFAULT_FOLDER = SEED_FOLDER;
 const MAX_DEPTH = 2;          // thư mục gốc → thể loại → thư mục con của thể loại
 const isNative = Capacitor.isNativePlatform();
 const mock = (() => { try { return /[?&]mock-catalog\b/.test(location.search) || LS.get('catalogMock', false); } catch { return false; } })();
 
 /* ---------- Cấu hình ---------- */
-export const cfg = Object.assign({ folder: DEFAULT_FOLDER, order: 'author-title' }, LS.get('catalogCfg', {}));
+export const cfg = Object.assign({ folder: DEFAULT_FOLDER, order: 'title-author' }, LS.get('catalogCfg', {}));
 const saveCfg = () => LS.set('catalogCfg', cfg);
 
 /* ---------- Trạng thái ---------- */
 let cache = LS.get('catalog', null);           // { folder, at, items: [...] }
 const sizes = LS.get('catalogSizes', {});      // { fileId: bytes }
+
+// Danh mục đóng sẵn trong app: dùng khi chưa dò được thư mục Drive (mới cài, không có mạng, chạy trên trình duyệt).
+// Chỉ là danh sách tên sách; tệp sách chỉ được tải khi người dùng bấm "Tải về".
+const seedById = new Map(SEED_ITEMS.map(it => [it.id, it]));
+const usingSeedFolder = () => !mock && folderIdFromLink(cfg.folder) === SEED_FOLDER;
+const seedCache = () => ({ folder: SEED_FOLDER, at: SEED_AT, seed: true, items: SEED_ITEMS.map(it => ({ ...it })) });
+if (usingSeedFolder() && (!cache?.items?.length || cache.folder !== SEED_FOLDER || (cache.seed && cache.at !== SEED_AT))) cache = seedCache();
 let st = { state: cache?.items?.length ? 'ok' : 'loading', message: '' };
 let refreshing = null;
 const downloading = new Map();                 // id → Promise<bookId>
@@ -73,16 +81,25 @@ async function crawl(rootId) {
   const root = await fetchFolder(rootId);
   if (root.kind !== 'folder') return { kind: root.kind, status: root.status, items: [] };
   const items = [];
+  const seeded = rootId === SEED_FOLDER;
+  const names = new Set();
+  let failed = 0;
   const addFiles = (files, genre) => {
     for (const f of files) {
       const ext = fileExt(f.name, f.mime);
       if (!SUPPORTED.includes(ext)) continue;
+      const known = seeded && seedById.get(f.id);
+      if (known) { items.push({ ...known, modified: f.modified || known.modified }); names.add(known.genre + '/' + f.name); continue; }
+      if (/minh ho[ạa]\.pdf$/i.test(f.name)) continue;            // tập tranh minh hoạ: không có chữ để đọc
+      const g = seeded && genre === 'Konosuba PDF' ? 'Konosuba' : genre;
+      if (names.has(g + '/' + f.name)) continue;                   // bản sao nằm ở thư mục con
+      names.add(g + '/' + f.name);
       const n = parseBookName(f.name, cfg.order);
-      items.push({ id: f.id, fileName: f.name, ext, format: ext.toUpperCase(), genre, modified: f.modified, ...n });
+      items.push({ id: f.id, fileName: f.name, ext, format: ext.toUpperCase(), genre: g, modified: f.modified, ...n });
     }
   };
   addFiles(root.files, '');
-  const queue = root.folders.map(f => ({ ...f, genre: f.name, depth: 1 }));
+  const queue = root.folders.filter(f => !(seeded && SEED_SKIP_FOLDERS[f.id])).map(f => ({ ...f, genre: f.name, depth: 1 }));
   const seen = new Set([rootId]);
   while (queue.length) {
     const f = queue.shift();
@@ -90,12 +107,12 @@ async function crawl(rootId) {
     seen.add(f.id);
     try {
       const sub = await fetchFolder(f.id);
-      if (sub.kind !== 'folder') continue;
+      if (sub.kind !== 'folder') { failed++; continue; }
       addFiles(sub.files, f.genre);
       if (f.depth < MAX_DEPTH) for (const s of sub.folders) queue.push({ ...s, genre: f.genre, depth: f.depth + 1 });
-    } catch (e) { console.warn('Không đọc được thư mục con', f.name, e); }
+    } catch (e) { failed++; console.warn('Không đọc được thư mục con', f.name, e); }
   }
-  return { kind: 'folder', title: root.title, items };
+  return { kind: 'folder', title: root.title, items, failed };
 }
 
 /* ---------- Dữ liệu cho giao diện ---------- */
@@ -112,7 +129,7 @@ async function list() {
     const m = lib.get(it.id);
     return {
       id: it.id, title: it.title, author: it.author || '', translator: it.translator || '', genre: it.genre || '',
-      sizeBytes: sizes[it.id] || m?.sizeBytes || null, coverUrl: m?.cover || null,
+      sizeBytes: sizes[it.id] || it.size || m?.sizeBytes || null, coverUrl: m?.cover || null,
       inLibrary: !!m, bookId: m?.id || null, format: it.format, modified: it.modified || '', fileName: it.fileName,
       downloading: downloading.has(it.id)
     };
@@ -136,6 +153,11 @@ function refresh() {
       if (r.kind === 'private') { setState('private', PRIVATE_MSG); return; }
       if (r.kind === 'notfound') { setState('error', 'Không tìm thấy thư mục này trên Google Drive. Kiểm tra lại đường link.'); return; }
       if (r.kind !== 'folder') { setState('error', `Không đọc được trang Google Drive (mã ${r.status || '?'}). Có thể Google đã đổi giao diện.`); return; }
+      if (r.failed && cache?.folder === folder) {
+        // Có thư mục con không đọc được: giữ lại sách đã biết từ lần trước để danh sách không bị hụt
+        const got = new Set(r.items.map(it => it.id));
+        for (const it of cache.items) if (!got.has(it.id)) r.items.push(it);
+      }
       cache = { folder, title: r.title, at: Date.now(), items: r.items };
       LS.set('catalog', cache);
       setState('ok', r.items.length ? '' : 'Thư mục chưa có sách nào (EPUB, PDF, DOCX, TXT).');
@@ -153,7 +175,7 @@ function refresh() {
 
 /** Hỏi dung lượng từng tệp bằng yêu cầu HEAD (nhẹ, không tải nội dung). Chạy nền, 3 yêu cầu một lúc. */
 async function fillSizes() {
-  const todo = (cache?.items || []).filter(it => !sizes[it.id]).slice(0, 80);
+  const todo = (cache?.items || []).filter(it => !sizes[it.id] && !it.size).slice(0, 80);
   if (!todo.length) return;
   let got = 0;
   const worker = async () => {
@@ -208,7 +230,7 @@ function download(id, onProgress) {
     const exist = (await libraryIndex()).get(id);
     if (exist) return exist.id;
     const it = (cache?.items || []).find(x => x.id === id) || { id, fileName: id + '.epub', ext: 'epub', title: '', author: '', translator: '', genre: '' };
-    const total = sizes[id] || 0;
+    const total = sizes[id] || it.size || 0;
     onProgress?.(0, total);
     changed();
     const bytes = await fetchBytes(downloadUrl(id));
@@ -287,8 +309,9 @@ export function init() {
     cfg.order = $('#catOrderSel').value;
     if (folderIdFromLink(v) !== folderIdFromLink(cfg.folder)) { cache = null; LS.set('catalog', null); }
     cfg.folder = v; saveCfg();
+    if (!cache && usingSeedFolder()) cache = seedCache();
     if (reparse && cache) {
-      cache.items = cache.items.map(it => ({ ...it, ...parseBookName(it.fileName, cfg.order) }));
+      cache.items = cache.items.map(it => seedById.has(it.id) && usingSeedFolder() ? it : ({ ...it, ...parseBookName(it.fileName, cfg.order) }));
       LS.set('catalog', cache);
     }
     refresh();

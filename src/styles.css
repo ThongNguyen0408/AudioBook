@@ -1,4 +1,4 @@
-/* Đọc Hộ: giao diện tối là chính (nền đen, thẻ bo tròn, chữ trắng đậm, điểm nhấn đỏ son), vẫn có giao diện sáng.
+/* AudioBook: giao diện tối là chính (nền đen, thẻ bo tròn, chữ trắng đậm, điểm nhấn đỏ son), vẫn có giao diện sáng.
    Bố cục: khung chính (Trang chủ / Thư viện / Phòng thu / Kho sách) + thanh điều hướng nổi ở dưới;
    trình đọc mở toàn màn hình, thanh phát ở dưới. */
 :root{
@@ -217,6 +217,9 @@ button.cover:hover{transform:translateY(-3px)}
 
 /* ---------- Kho sách (trang đầy đủ) ---------- */
 .cat-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin-top:-14px}
+.cat-h{grid-column:1/-1;margin:14px 2px 0;font-size:17px;display:flex;align-items:baseline;gap:8px}
+.cat-h:first-child{margin-top:0}
+.cat-h small{font-size:13px;font-weight:500;color:var(--muted)}
 
 /* ---------- Thanh điều hướng nổi + nút nghe nhanh ---------- */
 .tabbar{position:fixed;z-index:30;left:0;right:0;bottom:0;display:flex;align-items:center;gap:10px;
@@ -341,6 +344,7 @@ button.cover:hover{transform:translateY(-3px)}
 .sheet-cancel{display:block;width:100%;margin-top:10px;border:0;background:none;padding:12px;font-weight:600;color:var(--muted);border-radius:14px}
 .about{padding:0 6px 14px;font-size:14.5px;color:var(--muted)}
 .about p{margin:0 0 8px}
+.about-ver{font-size:13px;font-variant-numeric:tabular-nums;opacity:.8}
 .about-mark{width:48px;height:48px;border-radius:14px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;flex:none}
 .about-mark .ic{width:26px;height:26px}
 

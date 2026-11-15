@@ -28,8 +28,13 @@ for (const [name, from] of Object.entries(vendor)) {
   fs.copyFileSync(from, path.join(out, 'vendor', name));
 }
 
+// Số phiên bản lấy từ package.json; số bản dựng do GitHub Actions cấp (tăng dần mỗi lần build).
+const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+const buildNo = process.env.GITHUB_RUN_NUMBER || '';
+
 const options = {
   entryPoints: ['src/main.js'],
+  define: { __APP_VERSION__: JSON.stringify(pkg.version), __APP_BUILD__: JSON.stringify(buildNo) },
   bundle: true,
   format: 'iife',
   target: 'es2020',

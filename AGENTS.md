@@ -1,4 +1,4 @@
-# Hướng dẫn cho các agent làm việc trên dự án Đọc Hộ
+# Hướng dẫn cho các agent làm việc trên dự án AudioBook
 
 Ba agent làm song song, mỗi agent một **nhánh git riêng** và một **vùng file riêng**.
 Không sửa file thuộc vùng khác. Nếu cần thay đổi ở vùng khác, ghi vào mục "Yêu cầu cho vùng khác" trong báo cáo cuối.
@@ -45,6 +45,13 @@ Trạng thái chung: `R` (sách đang mở, chương, câu, `R.playing`) và `se
    và đọc lỗi: `gh run view <id> -R ThongNguyen0408/AudioBook --log-failed`.
    Nếu push bị lỗi 429, đợi 5–10 giây rồi thử lại một lần.
 4. Chỉ báo xong khi build trên GitHub **thành công (✓)**.
+
+## Số phiên bản
+
+Mỗi bản cập nhật gộp vào `main` phải **tăng số `version` trong `package.json`** và thêm một mục ở đầu `CHANGELOG.md`
+(sửa lỗi tăng số cuối, thêm tính năng tăng số giữa). Người điều phối làm việc này khi gộp nhánh.
+Số này tự hiện trong app (nút ⓘ), trong tên tệp `AudioBook-v<số>.apk` và ở mục Releases.
+Mã gói Android vẫn là `vn.dochoi.app` và cơ sở dữ liệu vẫn tên `doc-ho`: **không đổi**, nếu đổi người dùng sẽ mất sách đã thêm.
 
 ## Kiểm tra cục bộ (máy không có mạng npm)
 

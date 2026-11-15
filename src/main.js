@@ -1,4 +1,4 @@
-// Đọc Hộ: điểm khởi động. (Vùng chung: chỉ thêm dòng init() cho module mới.)
+// AudioBook: điểm khởi động. (Vùng chung: chỉ thêm dòng init() cho module mới.)
 //
 // Mỗi module tự đăng ký hàm vào `app` (core.js) và gắn sự kiện của mình trong init().
 // Phân vùng phụ trách: xem AGENTS.md.

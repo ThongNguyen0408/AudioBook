@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Đọc Hộ</title>
+<title>AudioBook</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- Font tải qua mạng; khi không có mạng app tự dùng font của máy -->
@@ -57,7 +57,7 @@
       <!-- Trang chủ -->
       <section class="page" id="pgHome" data-page="home">
         <header class="top">
-          <div class="brand"><h1>Đọc Hộ</h1>
+          <div class="brand"><h1>AudioBook</h1>
             <button class="info-btn" id="aboutBtn" type="button" aria-label="Giới thiệu"><svg class="ic st"><use href="#i-info"/></svg></button></div>
           <div class="top-r">
             <div class="theme-pill" id="themePill" role="group" aria-label="Giao diện">
@@ -122,7 +122,7 @@
       <!-- Phòng thu: dán/gõ chữ rồi nghe ngay -->
       <section class="page" id="pgStudio" data-page="studio" hidden>
         <header class="page-head"><h1>Phòng thu</h1></header>
-        <p class="lead">Dán hoặc gõ một đoạn chữ, Đọc Hộ đọc ngay bằng giọng bạn đang chọn.</p>
+        <p class="lead">Dán hoặc gõ một đoạn chữ, AudioBook đọc ngay bằng giọng bạn đang chọn.</p>
         <form class="studio" id="studioForm" autocomplete="off">
           <label class="sr" for="stTitle">Tên bản đọc</label>
           <input type="text" id="stTitle" placeholder="Tên (không bắt buộc)">
@@ -322,7 +322,7 @@
           <input type="text" id="catFolderIn" placeholder="https://drive.google.com/drive/folders/…" autocomplete="off">
           <p class="hint">Thư mục phải chia sẻ “Bất kỳ ai có đường liên kết – Người xem”. Thư mục con được coi là thể loại.</p></div>
         <div class="field"><label for="catOrderSel">Tên tệp thường viết theo kiểu</label>
-          <select id="catOrderSel"><option value="author-title">Tác giả - Tên sách</option><option value="title-author">Tên sách - Tác giả</option></select></div>
+          <select id="catOrderSel"><option value="title-author">Tên sách - Tác giả</option><option value="author-title">Tác giả - Tên sách</option></select></div>
         <button class="btn primary" type="submit">Lưu và làm mới</button>
       </form>
     </details>

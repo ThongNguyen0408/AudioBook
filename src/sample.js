@@ -3,9 +3,9 @@ import { makeBook } from './parsers.js';
 // Cuốn sách mẫu được thêm vào lần đầu mở app.
 export function sampleBook() {
   return makeBook({
-    title: 'Hướng dẫn nhanh & truyện ngắn mẫu', author: 'Đọc Hộ', format: 'MẪU', sample: true,
+    title: 'Hướng dẫn nhanh & truyện ngắn mẫu', author: 'AudioBook', format: 'MẪU', sample: true,
     chapters: [
-      { title: 'Cách dùng Đọc Hộ', paras: [
+      { title: 'Cách dùng AudioBook', paras: [
         'Chào bạn. Đây là cuốn sách mẫu để bạn thử nghe trước khi thêm sách của mình.',
         'Bấm nút tròn ở dưới cùng để bắt đầu nghe. Câu đang đọc sẽ được tô vàng, và trang tự cuộn theo.',
         'Muốn nghe từ đoạn nào, bạn chỉ cần chạm vào câu đó. Ứng dụng sẽ đọc tiếp từ chỗ bạn chạm.',

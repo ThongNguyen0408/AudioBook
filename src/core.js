@@ -19,3 +19,10 @@ export const settings = Object.assign(
 export function saveSettings() { LS.set('settings', settings); app.applyReaderStyle?.(); }
 
 export const fmtRate = r => (Math.round(r * 100) / 100).toString().replace('.', ',') + '×';
+
+// Số phiên bản app (build.mjs chèn vào lúc đóng gói, lấy từ package.json và số bản dựng của GitHub).
+/* global __APP_VERSION__, __APP_BUILD__ */
+export const APP_NAME = 'AudioBook';
+export const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev';
+export const APP_BUILD = typeof __APP_BUILD__ === 'string' ? __APP_BUILD__ : '';
+export const versionLabel = () => 'Phiên bản ' + APP_VERSION + (APP_BUILD ? ' (bản dựng ' + APP_BUILD + ')' : '');

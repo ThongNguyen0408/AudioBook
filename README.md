@@ -1,4 +1,4 @@
-# Đọc Hộ: app nghe sách cho Android
+# AudioBook: app nghe sách cho Android
 
 App cá nhân biến sách (EPUB, PDF, DOCX, TXT) thành sách nói. Giọng đọc AI tiếng Việt chạy ngay trên điện thoại bằng [sherpa-onnx](https://k2-fsa.github.io/sherpa/onnx/) và các giọng Piper, nên nghe không cần mạng. App đọc tiếp khi tắt màn hình, có nút điều khiển trên thanh thông báo và tai nghe.
 
@@ -9,7 +9,7 @@ Dự án dùng cho mục đích học tập và sử dụng cá nhân.
 ## 1. Cấu trúc thư mục
 
 ```
-doc-ho-android/
+AudioBook/
 ├── src/                      ← GIAO DIỆN (HTML/CSS/JavaScript), sửa nhiều nhất ở đây
 │   ├── index.html            khung trang
 │   ├── styles.css            màu sắc, bố cục
@@ -57,7 +57,7 @@ Bấm phát (main.js)
 ## 2. Mở bằng VS Code
 
 1. Cài [Node.js 22](https://nodejs.org) (bản LTS).
-2. Mở thư mục `doc-ho-android` bằng VS Code (File → Open Folder).
+2. Mở thư mục `AudioBook` bằng VS Code (File → Open Folder).
 3. VS Code sẽ gợi ý cài các extension trong `.vscode/extensions.json` (Kotlin, Gradle). Bấm **Install**.
 4. Mở Terminal trong VS Code (Ctrl + \`) và chạy:
 
@@ -78,14 +78,14 @@ npm run dev
 ```bash
 git init
 git add .
-git commit -m "Đọc Hộ: bản đầu tiên"
+git commit -m "AudioBook: bản đầu tiên"
 git branch -M main
-git remote add origin https://github.com/<tên-bạn>/doc-ho.git
+git remote add origin https://github.com/<tên-bạn>/AudioBook.git
 git push -u origin main
 ```
 
 3. Vào tab **Actions** của repo để xem tiến trình. Mỗi lần build mất khoảng 3 phút.
-4. Khi có dấu ✓ xanh, trên điện thoại mở trang repo → mục **Releases** → **Đọc Hộ (bản mới nhất)** → tải `DocHo.apk`. Repo riêng tư nên cần đăng nhập GitHub trên trình duyệt điện thoại.
+4. Khi có dấu ✓ xanh, trên điện thoại mở trang repo → mục **Releases** → **AudioBook (bản mới nhất, kèm số phiên bản)** → tải `AudioBook.apk`. Repo riêng tư nên cần đăng nhập GitHub trên trình duyệt điện thoại.
 5. Mở file vừa tải để cài. Android sẽ hỏi cho phép cài app từ nguồn này, bấm **Cho phép**.
 
 Mỗi lần bạn `git push`, GitHub tự build bản mới. Cài đè lên bản cũ thì sách và giọng đã tải vẫn còn.

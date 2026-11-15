@@ -3,7 +3,7 @@
 // Dữ liệu (lọc, tiến độ…) lấy từ books.js qua app.shelfView / app.bookPct / app.lib.
 // Kho sách trực tuyến lấy qua app.catalog (vùng TÍNH NĂNG SÁCH), thống kê qua app.stats, sổ tay qua app.openNotebook.
 
-import { app, R } from './core.js';
+import { app, R, APP_NAME, versionLabel } from './core.js';
 import { $, toast, sheet, initSheet, fmtSize, ago } from './ui.js';
 import { esc } from './text.js';
 import { store, LS } from './store.js';
@@ -315,7 +315,12 @@ async function renderCatalogRows() {
 }
 function renderCatalogPage() {
   $('#catCount').textContent = cat.items.length ? cat.items.length + ' cuốn' : '';
-  $('#catList').innerHTML = cat.items.length ? cat.items.map(catCard).join('') : catEmpty();
+  if (!cat.items.length) { $('#catList').innerHTML = catEmpty(); return; }
+  // Xếp theo thể loại (tên thư mục trên Drive), mỗi thể loại một tiêu đề
+  const groups = new Map();
+  for (const c of cat.items) { const g = c.genre || 'Sách lẻ'; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(c); }
+  $('#catList').innerHTML = [...groups].map(([g, list]) =>
+    `<h2 class="cat-h">${esc(g)}<small>${list.length} cuốn</small></h2>` + list.map(catCard).join('')).join('');
 }
 const catById = id => cat.items.find(c => String(c.id) === String(id));
 
@@ -374,10 +379,11 @@ async function refreshCatalog() {
 }
 function aboutSheet() {
   sheet({
-    head: `<span class="about-mark"><svg class="ic"><use href="#i-wave"/></svg></span><div class="sheet-ttl"><b>Đọc Hộ</b><small>Biến sách của bạn thành sách nói</small></div>`,
+    head: `<span class="about-mark"><svg class="ic"><use href="#i-wave"/></svg></span><div class="sheet-ttl"><b>${APP_NAME}</b><small>Biến sách của bạn thành sách nói</small></div>`,
     body: `<div class="about">
       <p>Thêm sách EPUB, PDF, DOCX, TXT hoặc dán chữ ở Phòng thu. Giọng AI tiếng Việt chạy ngay trên điện thoại, nghe được khi tắt màn hình và không cần mạng.</p>
-      <p class="hint">Ứng dụng dùng cho học tập và cá nhân.</p></div>`,
+      <p class="hint">Ứng dụng dùng cho học tập và cá nhân.</p>
+      <p class="about-ver">${esc(versionLabel())}</p></div>`,
     actions: [{ label: 'Giọng đọc & hiển thị', icon: 'i-wave-st', run: () => app.openPanel?.('#setDrawer') }]
   });
 }

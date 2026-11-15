@@ -34,6 +34,31 @@ if (!g.includes(MARK)) {
   console.log(file, 'đã được chỉnh trước đó.');
 }
 
+// 3) Số phiên bản: versionName lấy từ package.json, versionCode là số bản dựng của GitHub
+//    (luôn tăng, nên bản mới cài đè được lên bản cũ). Build ở máy riêng thì tính từ số phiên bản.
+{
+  const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+  const [ma, mi, pa] = pkg.version.split('.').map(n => parseInt(n, 10) || 0);
+  // Cộng 1000 để luôn lớn hơn mọi bản đã phát hành trước khi có số phiên bản (versionCode 1)
+  const code = 1000 + (+process.env.GITHUB_RUN_NUMBER || ma * 10000 + mi * 100 + pa);
+  let s = fs.readFileSync(file, 'utf8');
+  s = s.replace(/versionCode\s+\d+/, `versionCode ${code}`).replace(/versionName\s+"[^"]*"/, `versionName "${pkg.version}"`);
+  fs.writeFileSync(file, s);
+  console.log(`Phiên bản Android: ${pkg.version} (versionCode ${code})`);
+}
+
+// 4) Tên app hiện dưới biểu tượng: lấy theo capacitor.config.json (phòng khi android/ được tạo từ trước khi đổi tên)
+{
+  const name = JSON.parse(fs.readFileSync('capacitor.config.json', 'utf8')).appName;
+  const sx = 'android/app/src/main/res/values/strings.xml';
+  if (fs.existsSync(sx)) {
+    const s = fs.readFileSync(sx, 'utf8')
+      .replace(/(<string name="app_name">)[^<]*(<\/string>)/, `$1${name}$2`)
+      .replace(/(<string name="title_activity_main">)[^<]*(<\/string>)/, `$1${name}$2`);
+    fs.writeFileSync(sx, s);
+  }
+}
+
 // Kiểm tra plugin đã được Capacitor nhận chưa
 const pj = 'android/app/src/main/assets/capacitor.plugins.json';
 if (fs.existsSync(pj)) {

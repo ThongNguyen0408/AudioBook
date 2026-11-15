@@ -140,15 +140,21 @@ const looksLikeName = s => {
  */
 export function parseBookName(fileName, order = 'author-title') {
   let s = String(fileName || '').replace(/\.[a-z0-9]{2,8}$/i, '');
+  // "Tên sách_Tác giả_[nhóm].epub": gạch dưới đóng vai dấu ngăn khi tên có khoảng trắng và không có " - "
+  if (!/\s[-–—]\s/.test(s) && /\s/.test(s) && /[^_\s]_[^_\s]/.test(s)) s = s.replace(/_+/g, ' - ');
   s = s.replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim();
   let translator = '';
+  // "Tác giả & Người dịch (dịch)"
+  const amp = s.match(/\s*&\s*([^&()]+?)\s*\(dịch\)/i);
+  if (amp) { translator = amp[1].trim(); s = s.replace(amp[0], '').trim(); }
   // Dịch giả
   const tr = s.match(/[([]\s*(?:người dịch|dịch giả|dịch|translated by|trans\.?)\s*[:\-]?\s*([^)\]]+)[)\]]/i)
     || s.match(/\s[-–]\s*([^-–]+?)\s+dịch\s*$/i)
     || s.match(/\s[-–]\s*(?:dịch giả|người dịch|dịch)\s*[:\-]?\s*([^-–]+)$/i);
-  if (tr) { translator = tr[1].trim(); s = s.replace(tr[0], '').trim(); }
+  if (tr && !translator) { translator = tr[1].trim(); s = s.replace(tr[0], '').trim(); }
   // Bỏ chú thích thừa: [Full], (Full), (bản đẹp), (1)…
-  s = s.replace(/\s*[([](full|hoàn|hoàn thành|bản đẹp|ebook|epub|pdf|prc|azw3|\d{1,3})[)\]]\s*/gi, ' ').trim();
+  s = s.replace(/\s*[([](full|hoàn|hoàn thành|bản đẹp|ebook|epub|pdf|prc|azw3|gtđ|\d{1,3})[)\]]\s*/gi, ' ').trim();
+  s = s.replace(/\s+[-–—]\s+(gtđ|full)\s*$/i, '').replace(/\s+[-–—]\s*$/, '').trim();
 
   let title = s, author = '';
   const paren = s.match(/^(.+?)\s*\(([^()]+)\)\s*$/);

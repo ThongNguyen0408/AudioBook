@@ -1,5 +1,6 @@
 # Build APK tự động trên máy chủ của GitHub mỗi khi bạn đẩy code lên nhánh main.
-# Xem kết quả: tab "Actions" của repo → chọn lần chạy mới nhất → mục "Artifacts" → tải "doc-ho-apk".
+# Xem kết quả: tab "Actions" của repo → chọn lần chạy mới nhất → mục "Artifacts" → tải "audiobook-apk".
+# Số phiên bản lấy từ package.json (xem CHANGELOG.md); mỗi bản cập nhật phải tăng số này.
 name: Build APK
 
 on:
@@ -46,21 +47,41 @@ jobs:
           ls -lh "$APK"
           unzip -l "$APK" | grep -E "lib/.*\.so|capacitor.plugins.json|public/index.html"
           unzip -p "$APK" assets/capacitor.plugins.json | grep -q SherpaTtsPlugin && echo "OK: plugin SherpaTts có trong APK"
-          cp "$APK" DocHo.apk
+          VERSION=$(node -p "require('./package.json').version")
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          cp "$APK" AudioBook.apk
+          cp "$APK" "AudioBook-v$VERSION.apk"
 
       - uses: actions/upload-artifact@v5
         with:
-          name: doc-ho-apk-${{ github.ref_name == 'main' && 'main' || github.sha }}
-          path: DocHo.apk
+          name: audiobook-apk-v${{ env.VERSION }}-${{ github.ref_name == 'main' && 'main' || github.sha }}
+          path: AudioBook-v${{ env.VERSION }}.apk
 
       # Đăng APK lên mục Releases để tải thẳng bằng điện thoại
-      - name: Cập nhật bản phát hành "latest"
+      - name: Cập nhật bản phát hành "latest" và lưu bản theo số phiên bản
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Ghi chú phát hành: phần của phiên bản này trong CHANGELOG.md
+          awk -v v="## $VERSION" 'index($0, v) == 1 {on = 1; next} /^## / {on = 0} on' CHANGELOG.md > notes.md
+          echo "" >> notes.md
+          echo "Bản dựng $GITHUB_RUN_NUMBER từ commit ${GITHUB_SHA::7}. Tải tệp APK về điện thoại để cài." >> notes.md
+
+          # "latest": luôn là bản mới nhất, đường link tải không đổi
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest DocHo.apk \
-            --title "Đọc Hộ (bản mới nhất)" \
-            --notes "Bản build tự động từ commit ${GITHUB_SHA::7}. Tải DocHo.apk về điện thoại để cài." \
+          gh release create latest AudioBook.apk "AudioBook-v$VERSION.apk" \
+            --target "$GITHUB_SHA" \
+            --title "AudioBook v$VERSION (bản mới nhất)" \
+            --notes-file notes.md \
             --prerelease
+
+          # "v<số phiên bản>": giữ lại từng phiên bản để tải lại bản cũ khi cần
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            gh release upload "v$VERSION" "AudioBook-v$VERSION.apk" --clobber
+          else
+            gh release create "v$VERSION" "AudioBook-v$VERSION.apk" \
+              --target "$GITHUB_SHA" \
+              --title "AudioBook v$VERSION" \
+              --notes-file notes.md
+          fi
