@@ -1,0 +1,31 @@
+# Tạm thời: đọc thử một giọng VieNeu-TTS v3 Nano để nghe và đo tốc độ. Sẽ xoá khi thử xong.
+# Tải kết quả: tab Actions → lần chạy này → Artifacts → "vieneu-nano-mau".
+name: Thử giọng VieNeu Nano
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches: ['claude/**']
+    paths: ['scripts/vieneu-sample.py', '.github/workflows/vieneu-sample.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  sample:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Cài VieNeu-TTS (bản không cần torch)
+        run: pip install vieneu
+      - name: Đọc thử
+        env:
+          THREADS: '4'
+        run: python scripts/vieneu-sample.py
+      - uses: actions/upload-artifact@v5
+        with:
+          name: vieneu-nano-mau
+          path: vieneu-out/*.wav
