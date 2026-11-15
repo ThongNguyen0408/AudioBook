@@ -16,7 +16,7 @@ PLUGIN=plugins/sherpa-tts/android/src/main
 STAMP="$PLUGIN/jniLibs/.version"
 
 LIBS=plugins/sherpa-tts/android/libs
-if [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$VER+ort$ORT_VER" ] && [ -f "$LIBS/onnxruntime-android.jar" ] && [ -f "$PLUGIN/java/com/k2fsa/sherpa/onnx/Tts.kt" ]; then
+if [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$VER+ort$ORT_VER+v2" ] && [ -f "$LIBS/onnxruntime-android.jar" ] && [ -f "$PLUGIN/java/com/k2fsa/sherpa/onnx/Tts.kt" ]; then
   echo "sherpa-onnx $VER đã có sẵn, bỏ qua."
   exit 0
 fi
@@ -52,7 +52,9 @@ mkdir -p "$LIBS"
 cp "$TMP/ort/classes.jar" "$LIBS/onnxruntime-android.jar"
 for abi in $ABIS; do
   cp "$TMP/ort/jni/$abi/libonnxruntime4j_jni.so" "$PLUGIN/jniLibs/$abi/"
+  # Lớp JNI (bản Maven) phải đòi đúng phiên bản ký hiệu của libonnxruntime.so đi kèm sherpa-onnx
+  python3 scripts/patch-ort-version.py "$PLUGIN/jniLibs/$abi/libonnxruntime.so" "$PLUGIN/jniLibs/$abi/libonnxruntime4j_jni.so"
 done
 
-echo "$VER+ort$ORT_VER" > "$STAMP"
+echo "$VER+ort$ORT_VER+v2" > "$STAMP"
 echo "Xong: sherpa-onnx $VER"
