@@ -39,6 +39,12 @@ class VoiceFile(val name: String, val url: String, val approx: Long)
  * https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models
  */
 object VoiceManager {
+    const val NANO_ID = "vieneu-v3-nano"
+    private const val NANO_HF = "https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Nano/resolve/main/"
+    // Từ điển phát âm của sea-g2p: lấy đúng commit mà libseag2p_jni.so được build (xem native/seag2p/Cargo.toml)
+    private const val SEA_G2P_DICT =
+        "https://raw.githubusercontent.com/pnnbao97/sea-g2p/e825173f235d08ea19315b2b279fb11153b44cea/python/sea_g2p/sea_g2p.bin"
+
     val CATALOG = listOf(
         VoiceInfo(
             "vits-piper-vi_VN-vais1000-medium", "VAIS 1000",
@@ -60,11 +66,6 @@ object VoiceManager {
         )
     )
 
-    const val NANO_ID = "vieneu-v3-nano"
-    private const val NANO_HF = "https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Nano/resolve/main/"
-    // Từ điển phát âm của sea-g2p: lấy đúng commit mà libseag2p_jni.so được build (xem native/seag2p/Cargo.toml)
-    private const val SEA_G2P_DICT =
-        "https://raw.githubusercontent.com/pnnbao97/sea-g2p/e825173f235d08ea19315b2b279fb11153b44cea/python/sea_g2p/sea_g2p.bin"
     private val NANO_FILES = listOf(
         VoiceFile("config.json", NANO_HF + "config.json", 20_000),
         VoiceFile("constants.npz", NANO_HF + "constants.npz", 100_000),
