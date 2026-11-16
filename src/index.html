@@ -193,8 +193,21 @@
           <label class="search" for="catSearch"><svg class="ic"><use href="#i-search"/></svg><input id="catSearch" type="search" placeholder="Tìm tên sách, tác giả" autocomplete="off" enterkeyhint="search"></label>
           <div class="filters" id="catChips" role="tablist" aria-label="Thể loại"></div>
         </div>
-        <div class="cat-list" id="catList"></div>
+        <div class="cat-list" id="catPage"></div>
       </section>
+
+      <!-- [TÍNH NĂNG SÁCH] bắt đầu: trang Thống kê (mở từ thẻ Hôm nay) -->
+      <section class="page" id="pgStats" data-page="stats" hidden>
+        <header class="page-head">
+          <button class="iconbtn" type="button" data-go="home" aria-label="Về trang chủ"><svg class="ic"><use href="#i-left"/></svg></button>
+          <h1>Thống kê</h1>
+        </header>
+        <div class="seg three" id="statsSeg" role="group" aria-label="Khoảng thời gian">
+          <button type="button" data-sp="week" aria-pressed="true">Tuần</button><button type="button" data-sp="month" aria-pressed="false">Tháng</button><button type="button" data-sp="year" aria-pressed="false">Năm</button>
+        </div>
+        <div class="stats-body" id="statsBody"></div>
+      </section>
+      <!-- [TÍNH NĂNG SÁCH] kết thúc -->
     </main>
 
     <nav class="tabbar" aria-label="Điều hướng">
@@ -442,7 +455,7 @@
   </form>
 </div>
 <div class="modal" id="goalModal" hidden role="dialog" aria-labelledby="goalH">
-  <header><h3 id="goalH">Thời gian nghe</h3><button class="iconbtn" data-close type="button" aria-label="Đóng"><svg class="ic"><use href="#i-close"/></svg></button></header>
+  <header><h3 id="goalH">Mục tiêu mỗi ngày</h3><button class="iconbtn" data-close type="button" aria-label="Đóng"><svg class="ic"><use href="#i-close"/></svg></button></header>
   <form id="goalForm">
     <div class="body">
       <div class="goal-week" id="goalWeek"></div>

@@ -35,6 +35,7 @@ export async function setStatus(id, status) {
   const m = await store.get('meta', id); if (!m) return;
   if (status) { m.status = status; m.statusAt = Date.now(); } else { delete m.status; delete m.statusAt; }
   await store.put('meta', m);
+  stats.markDone?.(id, status === 'done');
   app.onBookMetaChanged?.(m);
   app.renderLibrary();
 }

@@ -88,8 +88,8 @@ const subLine = m => m.author || (m.format === 'VĂN BẢN' ? 'Tạo ở phòng 
 const LIVE = all => all.map(b => (R.meta && b.id === R.meta.id ? R.meta : b)); // sách đang mở: dùng bản trong bộ nhớ (mới nhất)
 
 /* ================= Điều hướng giữa các trang ================= */
-const PAGES = ['home', 'lib', 'studio', 'catalog'];
-const PAGE_EL = { home: '#pgHome', lib: '#pgLib', studio: '#pgStudio', catalog: '#pgCatalog' };
+const PAGES = ['home', 'lib', 'studio', 'catalog', 'stats'];
+const PAGE_EL = { home: '#pgHome', lib: '#pgLib', studio: '#pgStudio', catalog: '#pgCatalog', stats: '#pgStats' };
 const scrollMem = {};
 let page = 'home';
 function goPage(name) {
@@ -98,12 +98,13 @@ function goPage(name) {
   scrollMem[page] = window.scrollY;
   page = name;
   for (const p of PAGES) $(PAGE_EL[p]).hidden = p !== name;
-  const tab = name === 'catalog' ? 'home' : name;
+  const tab = name === 'catalog' || name === 'stats' ? 'home' : name;
   for (const b of document.querySelectorAll('.navpill [data-go]')) {
     if (b.dataset.go === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   }
   window.scrollTo(0, scrollMem[name] || 0);
   if (name === 'catalog') renderCatalogPage();
+  if (name === 'stats') app.stats?.renderPage?.();
 }
 /** Nút Back Android: về Trang chủ nếu đang ở trang khác. Trả về true nếu đã xử lý. */
 function pageBack() { if (page === 'home') return false; goPage('home'); return true; }
@@ -142,7 +143,7 @@ async function renderChips() {
   chip.hidden = !st;
   if (st) {
     $('#statStreak').textContent = st.streak ?? 0;
-    $('#statMin').textContent = `${Math.round(st.minutes || 0)}/${st.goal || 0} phút nghe`;
+    $('#statMin').textContent = `${Math.round(st.minutes || 0)}/${st.goal || 0} phút`;
     $('#goalRing').style.setProperty('--p', st.goal ? Math.min(100, Math.round((st.minutes || 0) / st.goal * 100)) : 0);
     chip.classList.toggle('hit', !!st.goal && st.minutes >= st.goal);
     chip.setAttribute('aria-label', `Chuỗi ${st.streak ?? 0} ngày, hôm nay ${Math.round(st.minutes || 0)} trên ${st.goal || 0} phút`);
@@ -609,7 +610,7 @@ function renderCatalogPage() {
   $('#catChips').hidden = gs.length < 2;
   $('#catChips').innerHTML = [['', 'Tất cả', items.length], ...gs.map(g => [g, g, groups.get(g).length])].map(([k, l, n]) =>
     `<button type="button" role="tab" aria-pressed="${catView.g === k}" data-catg="${esc(k)}">${esc(l)}<span class="n">${n}</span></button>`).join('');
-  const list = $('#catList');
+  const list = $('#catPage');
   if (!show) { list.className = 'cat-list'; list.innerHTML = catEmpty(); return; }
   const q = fold(catView.q.trim());
   if (!catView.g && !q && gs.length > 1) {
@@ -725,7 +726,8 @@ export function init() {
   $('#stVoice').addEventListener('click', () => app.openPanel?.('#setDrawer', 'listen'));
   $('#noteChip').addEventListener('click', () => app.openNotebook?.());
   $('#statChip').addEventListener('click', async () => {
-    if (app.stats?.openGoal) { app.stats.openGoal(); return; } // biểu đồ 7 ngày + đặt mục tiêu (vùng TÍNH NĂNG SÁCH)
+    if (app.stats?.renderPage) { goPage('stats'); return; } // trang Thống kê (vùng TÍNH NĂNG SÁCH)
+    if (app.stats?.openGoal) { app.stats.openGoal(); return; }
     const st = await app.stats?.today?.();
     if (st) toast(`Hôm nay đã nghe ${Math.round(st.minutes || 0)} phút · mục tiêu ${st.goal || 0} phút · chuỗi ${st.streak || 0} ngày`);
   });
