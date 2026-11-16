@@ -7,6 +7,7 @@ import { isNative } from './player-native.js';
 import * as ambient from './voice-ambient.js';
 import * as dict from './voice-dict.js';
 import * as compare from './voice-compare.js';
+import * as exporter from './voice-export.js';
 
 const dlState = {};
 const lastErr = {};
@@ -153,4 +154,5 @@ export function init() {
   ambient.init();
   dict.init();
   compare.init();
+  exporter.init();
 }

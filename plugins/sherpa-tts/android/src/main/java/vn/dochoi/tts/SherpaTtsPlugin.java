@@ -35,6 +35,8 @@ import kotlin.Unit;
 )
 public class SherpaTtsPlugin extends Plugin {
     private final ExecutorService io = Executors.newSingleThreadExecutor();
+    /** Việc của "Tệp nghe" (gộp tệp, lưu ra máy) chạy riêng để không phải chờ tải giọng. */
+    private final ExecutorService fx = Executors.newSingleThreadExecutor();
 
     @Override
     public void load() {
@@ -45,6 +47,8 @@ public class SherpaTtsPlugin extends Plugin {
         });
         // App được mở bằng "Chia sẻ" từ app khác (Chrome, Zalo…): giữ lại chữ/đường link để JS lấy
         keepShared(getActivity() != null ? getActivity().getIntent() : null);
+        // Xuất tệp nghe bị tắt giữa chừng lần trước: làm tiếp
+        fx.execute(() -> { try { Exporter.INSTANCE.resumePending(getContext()); } catch (Exception ignored) {} });
     }
 
     /* ---------------- Nhận "Chia sẻ" từ app khác ---------------- */
@@ -261,6 +265,75 @@ public class SherpaTtsPlugin extends Plugin {
             PcmEngine.Companion.clearDisk(getContext());
             call.resolve();
         });
+    }
+
+    /* ---------------- Xuất tệp nghe (Exporter.kt) ---------------- */
+
+    @PluginMethod
+    public void exportStart(PluginCall call) {
+        JSObject data = call.getData();
+        fx.execute(() -> {
+            try { Exporter.INSTANCE.start(getContext(), data); call.resolve(); }
+            catch (Exception e) { call.reject(msg(e)); }
+        });
+    }
+
+    @PluginMethod
+    public void exportCancel(PluginCall call) {
+        String id = call.getString("bookId");
+        Exporter.INSTANCE.cancel(getContext(), id);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void exportList(PluginCall call) {
+        fx.execute(() -> {
+            try { call.resolve(Exporter.INSTANCE.list(getContext())); }
+            catch (Exception e) { call.reject(msg(e)); }
+        });
+    }
+
+    @PluginMethod
+    public void exportDelete(PluginCall call) {
+        String id = str(call, "bookId");
+        Integer ch = call.getInt("ch");
+        fx.execute(() -> {
+            try { Exporter.INSTANCE.delete(getContext(), id, ch); call.resolve(); }
+            catch (Exception e) { call.reject(msg(e)); }
+        });
+    }
+
+    @PluginMethod
+    public void exportShare(PluginCall call) {
+        String id = str(call, "bookId");
+        Integer ch = call.getInt("ch");
+        fx.execute(() -> {
+            try {
+                Intent it = Exporter.INSTANCE.shareIntent(getContext(), id, ch);
+                getActivity().runOnUiThread(() -> {
+                    try { getActivity().startActivity(it); call.resolve(); }
+                    catch (Exception e) { call.reject("Không mở được bảng chia sẻ"); }
+                });
+            } catch (Exception e) { call.reject(msg(e)); }
+        });
+    }
+
+    @PluginMethod
+    public void exportSave(PluginCall call) {
+        String id = str(call, "bookId");
+        Integer ch = call.getInt("ch");
+        fx.execute(() -> {
+            try {
+                JSObject o = new JSObject();
+                o.put("path", Exporter.INSTANCE.saveToMusic(getContext(), id, ch));
+                call.resolve(o);
+            } catch (Exception e) { call.reject(msg(e)); }
+        });
+    }
+
+    private static String msg(Exception e) {
+        String m = e.getMessage();
+        return m != null && !m.isEmpty() ? m : e.getClass().getSimpleName();
     }
 
     private static String str(PluginCall call, String key) {

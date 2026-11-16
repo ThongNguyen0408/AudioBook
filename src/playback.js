@@ -13,7 +13,7 @@ export function init() {
       R.idx = idx; app.mark(idx);
     },
     onState(playing) { R.playing = playing; app.setPlayIcon(); },
-    onPrep(e) { R.tts = e; app.setPlayIcon(); },
+    onPrep(e) { R.tts = e; app.setPlayIcon(); app.onPrepInfo?.(e); },
     async onEnded() {
       // Bài trong hàng "Nghe sau" (books-studio.js): tự đánh dấu xong và phát bài tiếp theo
       if (await app.onBookEnded?.(R.meta?.id)) return;

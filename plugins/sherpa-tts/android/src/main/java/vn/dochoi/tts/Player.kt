@@ -1,6 +1,9 @@
 package vn.dochoi.tts
 
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import com.getcapacitor.JSObject
@@ -76,6 +79,7 @@ object Player {
     fun load(id: String, title: String, by: String, chs: List<Chapter>) { main.post {
         if (id == bookId && playing) { chapters = chs; return@post } // đang nghe nền chính cuốn này
         if (playing) pauseNow()
+        if (id != bookId) stopFile()
         bookId = id; bookTitle = title; author = by; chapters = chs
         val (c, i) = savedPosition(id) ?: (0 to 0)
         ch = c.coerceIn(0, (chs.size - 1).coerceAtLeast(0)); idx = i
@@ -104,7 +108,7 @@ object Player {
         newRate?.let { rate = it.coerceIn(0.5f, 3f) }
         newVoice?.let { voiceId = it }
         newSpeaker?.let { speaker = it }
-        newVolume?.let { voiceVolume = it.coerceIn(0f, 1f); engine?.setVolume(voiceVolume) }
+        newVolume?.let { voiceVolume = it.coerceIn(0f, 1f); engine?.setVolume(voiceVolume); mp?.setVolume(voiceVolume, voiceVolume) }
         prefs.edit().putFloat("rate", rate).putString("voice", voiceId).putInt("speaker", speaker)
             .putFloat("voiceVolume", voiceVolume).apply()
         // Đổi âm lượng thì không cần đọc lại câu
@@ -127,7 +131,7 @@ object Player {
     }
 
     /** Đóng hẳn từ thông báo: dừng đọc và tắt nhạc nền. */
-    fun closeAll() { main.post { pauseNow(); Ambient.stopAll(); onChange?.invoke() } }
+    fun closeAll() { main.post { pauseNow(); stopFile(); Ambient.stopAll(); onChange?.invoke() } }
 
     fun setSleep(minutes: Int, endOfChapter: Boolean) { main.post {
         sleepAt = if (minutes > 0) System.currentTimeMillis() + minutes * 60_000L else 0L
@@ -136,6 +140,7 @@ object Player {
 
     fun preview(text: String) { main.post {
         if (playing) pauseNow()
+        mp?.pause()
         gen++
         // Báo cho giao diện khi đọc thử xong (dùng để so sánh nhiều giọng lần lượt)
         engine().speak(text, rate, gen, { main.post { emit("previewDone", JSObject()) } },
@@ -165,6 +170,8 @@ object Player {
         if (!playing) return
         playing = false; gen++
         engine?.stop()
+        try { mp?.pause() } catch (_: Exception) {}
+        main.removeCallbacks(ticker)
         emitState()
         planPaused()
     }
@@ -196,22 +203,32 @@ object Player {
         val key = "$voiceId#$speaker"
         if (engine == null || key != engineKey) {
             engine?.release()
-            val nano = if (voiceId == VoiceManager.NANO_ID) VoiceManager.nanoDir(app) else null
-            val turbo = if (voiceId == VoiceManager.TURBO_ID) VoiceManager.turboDir(app) else null
-            val paths = if (voiceId == "system" || nano != null || turbo != null || voiceId == VoiceManager.NANO_ID || voiceId == VoiceManager.TURBO_ID) null
-                else VoiceManager.paths(app, voiceId)
-            engine = when {
-                turbo != null -> TurboEngine(app, turbo, speaker)
-                nano != null -> NanoEngine(app, nano, speaker)
-                paths != null -> SherpaEngine(app, paths, speaker)
-                else -> SystemEngine(app)
-            }
+            engine = newEngine(app, voiceId, speaker)
             engine!!.setVolume(voiceVolume)
             engine!!.setPrepListener { p -> main.post { emitPrep(p) } }
             engineKey = key
         }
         return engine!!
     }
+
+    /** Tạo bộ đọc cho một giọng. Exporter cũng dùng hàm này để có bộ đọc riêng khi xuất tệp. */
+    fun newEngine(ctx: Context, voice: String, spk: Int): Engine {
+        val nano = if (voice == VoiceManager.NANO_ID) VoiceManager.nanoDir(ctx) else null
+        val turbo = if (voice == VoiceManager.TURBO_ID) VoiceManager.turboDir(ctx) else null
+        val paths = if (voice == "system" || voice == VoiceManager.NANO_ID || voice == VoiceManager.TURBO_ID) null
+            else VoiceManager.paths(ctx, voice)
+        return when {
+            turbo != null -> TurboEngine(ctx, turbo, spk)
+            nano != null -> NanoEngine(ctx, nano, spk)
+            paths != null -> SherpaEngine(ctx, paths, spk)
+            else -> SystemEngine(ctx)
+        }
+    }
+
+    /** Lúc bắt đầu xuất tệp: nếu đang không nghe thì trả bộ nhớ của mô hình giọng đang nạp. */
+    fun dropIdleEngine() { main.post {
+        if (!playing) { engine?.release(); engine = null; engineKey = "" }
+    } }
 
     private fun speakCurrent() {
         if (!playing) return
@@ -232,6 +249,9 @@ object Player {
             }
         }
         emitProgress()
+        // Chương này đã được xuất thành tệp (đúng giọng đang chọn): phát tệp, máy không phải tạo giọng
+        fileFor(ch)?.let { if (playFile(it)) return }
+        stopFile()
         val myGen = gen
         val text = sents[idx]
         val eng = engine()
@@ -251,6 +271,106 @@ object Player {
         // Tạo sẵn các câu kế tiếp để không bị khựng
         eng.plan(planTexts(eng), rate)
     }
+
+    /* ---------------- Phát từ tệp đã xuất ---------------- */
+
+    private var mp: MediaPlayer? = null
+    private var mpPath = ""
+    private var fileAudio: Exporter.ChapterAudio? = null
+    /** Chương mà tệp bị lỗi khi phát: quay về đọc trực tiếp, không thử lại nữa. */
+    private val badFiles = HashSet<String>()
+    /** Đang phát từ tệp (giao diện hiện ghi chú nhỏ). */
+    var fromFile = false; private set
+
+    private fun fileFor(c: Int): Exporter.ChapterAudio? {
+        if (bookId.isEmpty() || voiceId == "system") return null
+        val sents = chapters.getOrNull(c)?.sentences ?: return null
+        return try {
+            Exporter.audioFor(app, bookId, c, voiceId, speaker, sents)?.takeIf { it.file.path !in badFiles }
+        } catch (_: Exception) { null }
+    }
+
+    private fun playFile(fa: Exporter.ChapterAudio): Boolean {
+        val myGen = gen
+        try {
+            var p = mp
+            if (p == null || mpPath != fa.file.path) {
+                p?.release()
+                p = MediaPlayer()
+                mp = p; mpPath = fa.file.path
+                p.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                p.setDataSource(fa.file.path)
+                p.prepare()
+            }
+            fileAudio = fa
+            p.setVolume(voiceVolume, voiceVolume)
+            p.setOnCompletionListener {
+                main.post {
+                    if (myGen != gen || !playing) return@post
+                    idx = chapters.getOrNull(ch)?.sentences?.size ?: idx
+                    speakCurrent()
+                }
+            }
+            p.setOnErrorListener { _, _, _ ->
+                main.post {
+                    badFiles += fa.file.path; stopFile()
+                    if (myGen == gen && playing) speakCurrent()
+                }
+                true
+            }
+            val at = fa.starts.getOrElse(idx) { 0 }
+            if (Build.VERSION.SDK_INT >= 26) p.seekTo(at.toLong(), MediaPlayer.SEEK_CLOSEST) else p.seekTo(at)
+            p.start()
+            try { p.playbackParams = p.playbackParams.setSpeed(rate) } catch (_: Exception) {}
+            if (!fromFile) { fromFile = true; emitFilePrep() }
+            main.removeCallbacks(ticker)
+            main.postDelayed(ticker, 200)
+            return true
+        } catch (_: Exception) {
+            badFiles += fa.file.path; stopFile()
+            return false
+        }
+    }
+
+    /** Theo vị trí phát để tô sáng đúng câu (chỉ tiến lên). */
+    private val ticker = object : Runnable {
+        override fun run() {
+            val p = mp ?: return
+            val fa = fileAudio ?: return
+            if (!playing) return
+            if (sleepAt in 1..System.currentTimeMillis()) {
+                sleepAt = 0; pauseNow(); emit("sleep", JSObject()); return
+            }
+            val pos = try { p.currentPosition } catch (_: Exception) { return }
+            var i = idx
+            while (i + 1 < fa.starts.size && fa.starts[i + 1] <= pos + 60) i++
+            if (i != idx) { idx = i; emitProgress() }
+            main.postDelayed(this, 200)
+        }
+    }
+
+    private fun stopFile() {
+        main.removeCallbacks(ticker)
+        mp?.let { try { it.release() } catch (_: Exception) {} }
+        mp = null; mpPath = ""; fileAudio = null
+        if (fromFile) { fromFile = false; prep?.let { emitPrep(it) } }
+    }
+
+    private fun emitFilePrep() {
+        val o = JSObject()
+        o.put("buffering", false); o.put("pct", 100); o.put("ready", 0); o.put("total", 0); o.put("working", false)
+        o.put("bookId", bookId); o.put("ch", ch); o.put("file", true)
+        emit("prep", o)
+        onChange?.invoke()
+    }
+
+    /** Xoá tệp đã xuất của cuốn đang mở: thả tệp đang phát để không phát tiếp tệp đã xoá. */
+    fun onExportChanged(id: String) { main.post {
+        if (id != bookId) return@post
+        badFiles.clear()
+        if (mp != null) { val was = playing; stopFile(); if (was) { gen++; speakCurrent() } }
+    } }
 
     /* ---------------- Sự kiện ---------------- */
 
@@ -277,7 +397,7 @@ object Player {
         val o = JSObject()
         o.put("buffering", p.buffering && playing); o.put("pct", p.waitPct)
         o.put("ready", p.ready); o.put("total", p.total); o.put("working", p.working)
-        o.put("bookId", bookId); o.put("ch", ch)
+        o.put("bookId", bookId); o.put("ch", ch); o.put("file", fromFile)
         emit("prep", o)
         onChange?.invoke()
     }

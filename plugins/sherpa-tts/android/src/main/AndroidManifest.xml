@@ -7,6 +7,8 @@
     <!-- Phát nền khi tắt màn hình -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- Xuất sách thành tệp nghe chạy nền -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Hiện nút điều khiển trên thanh thông báo (Android 13+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -23,5 +25,19 @@
             android:name="vn.dochoi.tts.PlaybackService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+        <service
+            android:name="vn.dochoi.tts.ExportService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <!-- Cho app khác (Zalo…) đọc tệp nghe khi bấm Chia sẻ -->
+        <provider
+            android:name="vn.dochoi.tts.ExportFileProvider"
+            android:authorities="${applicationId}.exports"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/export_paths" />
+        </provider>
     </application>
 </manifest>

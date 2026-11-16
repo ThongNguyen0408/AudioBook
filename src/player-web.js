@@ -116,4 +116,14 @@ export class WebPlayer {
     try { this.wake = await navigator.wakeLock.request('screen'); this.wake.addEventListener('release', () => this.wake = null); } catch {}
   }
   releaseWake() { try { this.wake?.release(); } catch {} this.wake = null; }
+
+  /* ---- Xuất tệp nghe: chỉ có trên Android ---- */
+  get canExport() { return false; }
+  async exportList() { return { items: [], bytes: 0 }; }
+  exportStart() { return Promise.reject(new Error('Xuất tệp nghe chỉ có trên bản Android.')); }
+  async exportCancel() {}
+  async exportDelete() {}
+  exportShare() { return this.exportStart(); }
+  exportSave() { return this.exportStart(); }
+  onExport() {}
 }

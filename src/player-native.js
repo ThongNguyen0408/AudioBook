@@ -86,4 +86,17 @@ export class NativePlayer {
   setAmbient(o) { return Sherpa.setAmbient(o).catch(() => {}); }
   /** Âm lượng giọng đọc 0..1, độc lập với nhạc nền. */
   setVoiceVolume(v) { return Sherpa.setOptions({ volume: v }).catch(() => {}); }
+
+  /* ---- Xuất tệp nghe (Exporter.kt) ---- */
+  get canExport() { return true; }
+  /** data: { bookId, title, author, voice, speaker, voiceName, total, chapters:[{ch, title, sentences}] } */
+  exportStart(data) {
+    return Sherpa.exportStart({ ...data, chapters: data.chapters.map(c => ({ ...c, sentences: c.sentences.map(applyDict) })) });
+  }
+  exportCancel(bookId) { return Sherpa.exportCancel(bookId ? { bookId } : {}); }
+  exportList() { return Sherpa.exportList(); }
+  exportDelete(bookId, ch) { return Sherpa.exportDelete(ch == null ? { bookId } : { bookId, ch }); }
+  exportShare(bookId, ch) { return Sherpa.exportShare(ch == null ? { bookId } : { bookId, ch }); }
+  exportSave(bookId, ch) { return Sherpa.exportSave(ch == null ? { bookId } : { bookId, ch }); }
+  onExport(fn) { Sherpa.addListener('export', fn); }
 }

@@ -192,6 +192,20 @@ abstract class PcmEngine(rtfHint: Float = 0f) : Engine {
         return Job(text, r, sha1("${tag()}|$r|$text"))
     }
 
+    /**
+     * Tạo âm thanh một câu cho việc xuất tệp (Exporter gọi từ luồng riêng, chờ tới khi xong).
+     * Câu đã tạo trước lúc nghe (nằm trong thư mục cache) thì dùng lại luôn, không phải tạo lại.
+     */
+    fun render(text: String, rate: Float): GeneratedAudio {
+        val j = job(text, rate)
+        file(j.key)?.let { f -> try { readPcm(f) } catch (_: Exception) { null } }?.let { return it }
+        return synthExec.submit(Callable {
+            // Ưu tiên thấp: không làm giật máy khi đang dùng app
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+            synthesize(j.text, j.rate)
+        }).get()
+    }
+
     /* ---------------- Luồng tạo giọng ---------------- */
 
     private fun file(k: String) = dir?.let { File(it, "$k.pcm") }

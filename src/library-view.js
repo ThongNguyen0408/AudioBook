@@ -88,8 +88,8 @@ const subLine = m => m.author || (m.format === 'VĂN BẢN' ? 'Tạo ở phòng 
 const LIVE = all => all.map(b => (R.meta && b.id === R.meta.id ? R.meta : b)); // sách đang mở: dùng bản trong bộ nhớ (mới nhất)
 
 /* ================= Điều hướng giữa các trang ================= */
-const PAGES = ['home', 'lib', 'studio', 'catalog', 'stats'];
-const PAGE_EL = { home: '#pgHome', lib: '#pgLib', studio: '#pgStudio', catalog: '#pgCatalog', stats: '#pgStats' };
+const PAGES = ['home', 'lib', 'studio', 'catalog', 'stats', 'files'];
+const PAGE_EL = { home: '#pgHome', lib: '#pgLib', studio: '#pgStudio', catalog: '#pgCatalog', stats: '#pgStats', files: '#pgFiles' };
 const scrollMem = {};
 let page = 'home';
 function goPage(name) {
@@ -106,6 +106,7 @@ function goPage(name) {
   if (name === 'catalog') renderCatalogPage();
   if (name === 'stats') app.stats?.renderPage?.();
   if (name === 'studio') { app.renderCompare?.(); app.renderDict?.(); }
+  if (name === 'files') app.renderFiles?.(); // trang Tệp nghe (vùng GIỌNG ĐỌC)
 }
 /** Nút Back Android: về Trang chủ nếu đang ở trang khác. Trả về true nếu đã xử lý. */
 function pageBack() { if (page === 'home') return false; goPage('home'); return true; }
@@ -654,6 +655,7 @@ function bookMenu(id) {
       { label: m.lastOpened ? 'Đọc tiếp' : 'Bắt đầu đọc', icon: 'i-book-open', attrs: `data-open="${m.id}"` },
       { label: m.lastOpened ? 'Nghe tiếp' : 'Nghe sách nói', icon: 'i-headphones', attrs: `data-open="${m.id}" data-autoplay="1"` },
       { label: 'Xếp vào kệ…', icon: 'i-books', run: () => shelfPicker([m.id]) },
+      ...(app.exportDialog && app.player?.canExport ? [{ label: 'Xuất tệp nghe', icon: 'i-export', run: () => app.exportDialog(m.id) }] : []),
       { label: 'Thông tin sách', icon: 'i-info', run: () => infoSheet(m.id) },
       st === 'done'
         ? { label: 'Đánh dấu chưa đọc', icon: 'i-refresh', run: () => app.setBookStatus?.(m.id, 'new') }
