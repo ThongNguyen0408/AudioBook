@@ -107,6 +107,12 @@ export class NativePlayer {
 
   /** Nhạc nền: { type, volume (0..1), alone, preview }. */
   setAmbient(o) { return Sherpa.setAmbient(o).catch(() => {}); }
+  /* ---- Nhạc nền người dùng tự thêm (AmbientFiles.kt); phát bằng setAmbient({ type: 'user:<id>' }) ---- */
+  ambientList() { return Sherpa.ambientList().then(r => r.items || []).catch(() => []); }
+  /** Mở bảng chọn tệp âm thanh của máy. Trả về { id, name, bytes } hoặc { cancelled: true }. */
+  ambientPick() { return Sherpa.ambientPick(); }
+  ambientRename(id, name) { return Sherpa.ambientRename({ id, name }); }
+  ambientDelete(id) { return Sherpa.ambientDelete({ id }); }
   /** Âm lượng giọng đọc 0..1, độc lập với nhạc nền. */
   setVoiceVolume(v) { return Sherpa.setOptions({ volume: v }).catch(() => {}); }
 

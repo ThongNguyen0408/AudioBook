@@ -5,7 +5,9 @@ import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import androidx.activity.result.ActivityResult;
 import com.getcapacitor.annotation.Permission;
 
 import android.content.Intent;
@@ -160,9 +162,61 @@ public class SherpaTtsPlugin extends Plugin {
     @PluginMethod
     public void setAmbient(PluginCall call) {
         String type = call.getString("type");
-        if (type != null && !Ambient.INSTANCE.getTYPES().contains(type)) { call.reject("Không có nhạc nền " + type); return; }
+        if (type != null && !Ambient.INSTANCE.isValid(type)) { call.reject("Không có nhạc nền " + type); return; }
         Player.INSTANCE.setAmbient(type, call.getFloat("volume"), call.getBoolean("alone"), call.getBoolean("preview", false));
         call.resolve();
+    }
+
+    /* ---- Nhạc nền người dùng tự thêm (AmbientFiles.kt) ---- */
+
+    @PluginMethod
+    public void ambientList(PluginCall call) {
+        fx.execute(() -> {
+            try { JSObject r = new JSObject(); r.put("items", AmbientFiles.INSTANCE.list(getContext())); call.resolve(r); }
+            catch (Exception e) { call.reject(msg(e)); }
+        });
+    }
+
+    /** Mở bảng chọn tệp âm thanh của máy rồi chép tệp vào app. Trả về { id, name, bytes } hoặc { cancelled: true }. */
+    @PluginMethod
+    public void ambientPick(PluginCall call) {
+        Intent it = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        it.addCategory(Intent.CATEGORY_OPENABLE);
+        it.setType("audio/*");
+        try { startActivityForResult(call, it, "ambientPicked"); }
+        catch (Exception e) { call.reject("Máy không mở được bảng chọn tệp"); }
+    }
+
+    @ActivityCallback
+    private void ambientPicked(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        Intent data = result.getData();
+        if (result.getResultCode() != android.app.Activity.RESULT_OK || data == null || data.getData() == null) {
+            JSObject r = new JSObject(); r.put("cancelled", true); call.resolve(r); return;
+        }
+        final android.net.Uri uri = data.getData();
+        fx.execute(() -> {
+            try { call.resolve(JSObject.fromJSONObject(AmbientFiles.INSTANCE.add(getContext(), uri))); }
+            catch (Exception e) { call.reject(msg(e)); }
+        });
+    }
+
+    @PluginMethod
+    public void ambientRename(PluginCall call) {
+        String id = str(call, "id"), name = str(call, "name");
+        fx.execute(() -> {
+            try { AmbientFiles.INSTANCE.rename(getContext(), id, name); call.resolve(); }
+            catch (Exception e) { call.reject(msg(e)); }
+        });
+    }
+
+    @PluginMethod
+    public void ambientDelete(PluginCall call) {
+        String id = str(call, "id");
+        fx.execute(() -> {
+            try { AmbientFiles.INSTANCE.delete(getContext(), id); call.resolve(); }
+            catch (Exception e) { call.reject(msg(e)); }
+        });
     }
 
     @PluginMethod

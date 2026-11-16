@@ -6,7 +6,9 @@
 
 import { app } from './core.js';
 import { LS } from './store.js';
-import { $ } from './ui.js';
+import { $, toast, fmtSize } from './ui.js';
+import { esc } from './text.js';
+import { MUSIC, MUSIC_TYPES } from './voice-music.js';
 
 export const AMBIENTS = [
   ['off', 'Tắt'], ['rain', 'Mưa'], ['ocean', 'Sóng biển'], ['wind', 'Gió'], ['fire', 'Lửa trại'],
@@ -99,6 +101,8 @@ const GENS = {
     return () => w() * .35 + c1() + c2();
   }
 };
+Object.assign(GENS, MUSIC); // nhạc theo thể loại truyện (voice-music.js)
+const isMusic = t => t in MUSIC;
 function cricket(hz, gap, amp) {
   const r = rng(), lvl = drift(r, 10), pLen = RATE * .018 | 0, pGap = RATE * .03 | 0;
   let ph = 0, t = 0, next = RATE * gap | 0, pulses = 0, pt = 0, level = 1;
@@ -158,7 +162,8 @@ export class WebAmbient {
       this.ctx.resume?.();
       if (!this.src || this.srcType !== this.type) {
         this.fadeOut();
-        const buf = this.cache[this.type] || (this.cache[this.type] = renderLoop(this.ctx, this.type));
+        if (!GENS[this.type]) return; // nhạc tự thêm (user:…) chỉ có trên Android
+        const buf = this.cache[this.type] || (this.cache[this.type] = renderLoop(this.ctx, this.type, isMusic(this.type) ? 60 : 12));
         const src = this.ctx.createBufferSource(), gain = this.ctx.createGain();
         src.buffer = buf; src.loop = true; gain.gain.value = 0;
         src.connect(gain).connect(this.ctx.destination); src.start();
@@ -182,13 +187,69 @@ export class WebAmbient {
 
 const pct = v => Math.round(v * 100) + '%';
 
+/** Nhạc người dùng tự thêm: [{ id, name, bytes }]. */
+let userTracks = [];
+const canUser = () => !!app.player?.ambientPick;
+
 function sync() {
   const s = ambientSettings;
-  for (const b of document.querySelectorAll('#ambGrid [data-amb]')) b.setAttribute('aria-pressed', String(b.dataset.amb === s.type));
+  for (const b of document.querySelectorAll('#ambField [data-amb]')) b.setAttribute('aria-pressed', String(b.dataset.amb === s.type));
   $('#ambVol').value = Math.round(s.volume * 100); $('#ambVolOut').textContent = pct(s.volume);
   $('#voiceVol').value = Math.round(s.voiceVolume * 100); $('#voiceVolOut').textContent = pct(s.voiceVolume);
   $('#ambAlone').checked = !!s.alone;
   $('#ambMore').hidden = s.type === 'off';
+}
+
+function renderUser() {
+  const box = $('#ambUser'); if (!box) return;
+  if (!canUser()) { box.innerHTML = '<p class="hint">Thêm nhạc riêng chỉ có trên bản Android.</p>'; return; }
+  box.innerHTML = userTracks.map(t => `<div class="amb-track" data-uid="${esc(t.id)}">
+      <button type="button" class="amb-pick" data-amb="user:${esc(t.id)}" aria-pressed="false"><svg class="ic st" aria-hidden="true"><use href="#a-user"/></svg>
+        <span><b>${esc(t.name)}</b><small>${fmtSize(t.bytes)}</small></span></button>
+      <button type="button" class="iconbtn" data-uact="rename" aria-label="Đổi tên"><svg class="ic st"><use href="#a-edit"/></svg></button>
+      <button type="button" class="iconbtn" data-uact="del" aria-label="Xoá"><svg class="ic st"><use href="#i-trash"/></svg></button>
+    </div>`).join('') +
+    `<button type="button" class="amb-add" id="ambAdd"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>Thêm nhạc từ máy</button>`;
+  sync();
+}
+
+async function loadUser() {
+  if (!canUser()) { renderUser(); return; }
+  userTracks = await app.player.ambientList();
+  // Bản đang chọn đã bị xoá: tắt nhạc nền
+  const t = ambientSettings.type;
+  if (t.startsWith('user:') && !userTracks.some(x => 'user:' + x.id === t)) { ambientSettings.type = 'off'; apply(false); }
+  renderUser();
+}
+
+async function onUserClick(e) {
+  if (e.target.closest('#ambAdd')) {
+    let r;
+    try { r = await app.player.ambientPick(); } catch (err) { toast(err?.message || 'Không thêm được tệp này', true); return; }
+    if (!r || r.cancelled) return;
+    await loadUser();
+    ambientSettings.type = 'user:' + r.id; apply(true);
+    toast(`Đã thêm “${r.name}”`);
+    return;
+  }
+  const act = e.target.closest('[data-uact]'); if (!act) return;
+  const id = act.closest('[data-uid]').dataset.uid, t = userTracks.find(x => x.id === id); if (!t) return;
+  if (act.dataset.uact === 'rename') {
+    const name = (window.prompt('Tên bản nhạc', t.name) || '').trim();
+    if (!name || name === t.name) return;
+    try { await app.player.ambientRename(id, name); } catch (err) { toast(err?.message || 'Không đổi tên được', true); }
+    await loadUser();
+    return;
+  }
+  // Xoá: bấm lần đầu để "lên cò", bấm lần nữa mới xoá
+  if (!act.classList.contains('armed')) {
+    act.classList.add('armed'); toast('Bấm lần nữa để xoá bản nhạc này');
+    setTimeout(() => act.classList.remove('armed'), 3000);
+    return;
+  }
+  try { await app.player.ambientDelete(id); } catch (err) { toast(err?.message || 'Không xoá được', true); }
+  if (ambientSettings.type === 'user:' + id) { ambientSettings.type = 'off'; apply(false); }
+  await loadUser();
 }
 
 function apply(preview) {
@@ -200,12 +261,16 @@ function apply(preview) {
 export function init() {
   const grid = $('#ambGrid');
   if (!grid) return;
-  grid.innerHTML = AMBIENTS.map(([id, name]) =>
-    `<button type="button" data-amb="${id}" aria-pressed="false"><svg class="ic st" aria-hidden="true"><use href="#a-${id}"/></svg><span>${name}</span></button>`).join('');
-  grid.addEventListener('click', e => {
-    const b = e.target.closest('[data-amb]'); if (!b) return;
-    ambientSettings.type = b.dataset.amb; apply(true);
+  const btn = ([id, name]) =>
+    `<button type="button" data-amb="${id}" aria-pressed="false"><svg class="ic st" aria-hidden="true"><use href="#a-${id}"/></svg><span>${name}</span></button>`;
+  grid.innerHTML = AMBIENTS.map(btn).join('');
+  $('#ambMusic').innerHTML = MUSIC_TYPES.map(btn).join('');
+  $('#ambField').addEventListener('click', e => {
+    const b = e.target.closest('[data-amb]');
+    if (b) { ambientSettings.type = b.dataset.amb; apply(true); return; }
+    onUserClick(e);
   });
+  loadUser();
   $('#ambVol').addEventListener('input', e => { ambientSettings.volume = +e.target.value / 100; $('#ambVolOut').textContent = pct(ambientSettings.volume); });
   $('#ambVol').addEventListener('change', () => apply(true));
   $('#voiceVol').addEventListener('input', e => {

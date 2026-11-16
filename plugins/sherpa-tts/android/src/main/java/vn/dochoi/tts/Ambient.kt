@@ -26,7 +26,11 @@ import kotlin.math.sin
 object Ambient {
     const val RATE = 22050
     private const val BLOCK = 1024
-    val TYPES = listOf("off", "rain", "ocean", "wind", "fire", "night", "white", "pink", "brown")
+    val TYPES = listOf("off", "rain", "ocean", "wind", "fire", "night", "white", "pink", "brown") + AmbientMusic.TYPES
+
+    /** Nhạc người dùng tự thêm có type dạng "user:<mã>" (tệp nằm trong filesDir/ambient, xem AmbientFiles). */
+    fun isUser(t: String) = t.startsWith("user:")
+    fun isValid(t: String) = t in TYPES || isUser(t)
 
     @Volatile var type = "off"; private set
     @Volatile var volume = 0.35f; private set
@@ -50,11 +54,15 @@ object Ambient {
 
     /** Gọi khi người dùng chỉnh nhạc nền. preview = phát thử vài giây dù đang dừng đọc. */
     fun configure(newType: String?, newVolume: Float?, newAlone: Boolean?, preview: Boolean) {
-        newType?.let { if (it in TYPES) type = it }
+        newType?.let { if (isValid(it)) type = it }
         newVolume?.let { volume = it.coerceIn(0f, 1f) }
         newAlone?.let { alone = it }
         if (type == "off") armed = false
-        if (preview && type != "off") { previewUntil = System.currentTimeMillis() + 8000; armed = true }
+        if (preview && type != "off") {
+            previewUntil = System.currentTimeMillis() + 8000; armed = true
+            // Nhạc tự thêm không chạy qua vòng tạo âm nên tự hẹn giờ dừng phát thử
+            main.postDelayed({ if (previewUntil != 0L && System.currentTimeMillis() >= previewUntil) { previewUntil = 0; update() } }, 8200)
+        }
         update()
     }
 
@@ -73,7 +81,10 @@ object Ambient {
 
     @Synchronized
     private fun update(forceStop: Boolean = false) {
-        val want = !forceStop && active
+        val on = !forceStop && active
+        val user = isUser(type)
+        main.post { syncUser(on && user) }
+        val want = on && !user
         if (want) {
             running = true // nếu luồng cũ đang tắt dần, nó sẽ tăng âm lượng trở lại
             if (thread == null) thread = Thread({ loop() }, "DocHo-ambient").apply { isDaemon = true; start() }
@@ -126,7 +137,7 @@ object Ambient {
                 }
                 val t = type
                 if (t != curType) {
-                    old = cur; cur = if (t == "off") null else makeGen(t); curType = t; xfade = 0f
+                    old = cur; cur = if (t == "off" || isUser(t)) null else makeGen(t); curType = t; xfade = 0f
                 }
                 val target = if (running && cur != null) volume else 0f
                 for (i in 0 until BLOCK) {
@@ -159,7 +170,68 @@ object Ambient {
         }
     }
 
-    private fun makeGen(t: String): Gen = when (t) {
+    /* ---------------- Nhạc người dùng tự thêm (phát lặp lại bằng MediaPlayer) ---------------- */
+
+    private var userMp: android.media.MediaPlayer? = null
+    private var userPath = ""
+    private var userGain = 0f
+    private var userReady = false
+    private var userTarget = 0f
+    private val userRamp = object : Runnable {
+        override fun run() {
+            val p = userMp ?: return
+            val step = 0.06f
+            userGain = if (userGain < userTarget) min(userTarget, userGain + step) else max(userTarget, userGain - step)
+            try { p.setVolume(userGain, userGain) } catch (_: Exception) {}
+            if (userGain <= 0f && userTarget <= 0f) {
+                // Vẫn đang chọn bản này: chỉ tạm dừng để lần sau phát tiếp từ chỗ cũ, không phát lại từ đầu
+                if (isUser(type)) { try { if (userReady && p.isPlaying) p.pause() } catch (_: Exception) {} } else releaseUser()
+                return
+            }
+            if (userGain != userTarget) main.postDelayed(this, 40)
+        }
+    }
+
+    private fun releaseUser() {
+        main.removeCallbacks(userRamp)
+        userMp?.let { try { it.release() } catch (_: Exception) {} }
+        userMp = null; userPath = ""; userGain = 0f; userReady = false
+    }
+
+    /** Chạy trên luồng chính: bật / tắt / đổi bản nhạc tự thêm, âm lượng lên xuống từ từ. */
+    private fun syncUser(want: Boolean) {
+        val f = if (want) (try { AmbientFiles.fileOf(Player.app, type.removePrefix("user:")) } catch (_: Exception) { null }) else null
+        if (f == null) {
+            if (userMp != null) { userTarget = 0f; main.removeCallbacks(userRamp); main.post(userRamp) }
+            return
+        }
+        if (userMp == null || userPath != f.path) {
+            releaseUser()
+            try {
+                val p = android.media.MediaPlayer()
+                p.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                p.setDataSource(f.path)
+                p.isLooping = true
+                p.setVolume(0f, 0f)
+                p.setOnErrorListener { _, _, _ -> main.post { releaseUser() }; true }
+                p.setOnPreparedListener {
+                    userReady = true
+                    try { if (userTarget > 0f) it.start() } catch (_: Exception) {}
+                }
+                p.prepareAsync()
+                userMp = p; userPath = f.path
+            } catch (_: Exception) { releaseUser(); return }
+        }
+        userTarget = volume
+        try { if (userReady && userMp?.isPlaying == false) userMp?.start() } catch (_: Exception) {}
+        main.removeCallbacks(userRamp); main.post(userRamp)
+    }
+
+    /** Một bản nhạc tự thêm vừa bị xoá: nếu đang phát thì thả tệp. */
+    fun onUserDeleted(id: String) { main.post { if (userPath.isNotEmpty() && type == "user:$id") { type = "off"; releaseUser(); update() } else if (!isUser(type)) releaseUser() } }
+
+    private fun makeGen(t: String): Gen = AmbientMusic.make(t)?.let { m -> object : Gen { override fun next() = m.next() } } ?: when (t) {
         "rain" -> Rain()
         "ocean" -> Ocean()
         "wind" -> Wind()

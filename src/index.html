@@ -66,6 +66,16 @@
   <symbol id="a-white" viewBox="0 0 24 24"><path d="M3 12h2l1.5-5 2 10 2-12 2 14 2-11 2 8 1.5-4H21"/></symbol>
   <symbol id="a-pink" viewBox="0 0 24 24"><path d="M3 12h3l2-4 3 8 3-6 2 4h5"/></symbol>
   <symbol id="a-brown" viewBox="0 0 24 24"><path d="M3 13c3-4 5-4 7 0s5 4 7 0 3-2 4-1"/></symbol>
+  <!-- [GIỌNG ĐỌC] bắt đầu: biểu tượng nhạc nền theo thể loại truyện và nhạc tự thêm -->
+  <symbol id="a-tienhiep" viewBox="0 0 24 24"><path d="M2 20l6-10 3.5 5.5L14 12l8 8zM15 7a2.5 2.5 0 0 1 4.8-.8A2 2 0 0 1 19.5 10H14"/></symbol>
+  <symbol id="a-kiemhiep" viewBox="0 0 24 24"><path d="M19 3h2v2L10 16l-2-2zM6 12l6 6M4 20l3-3"/></symbol>
+  <symbol id="a-ngontinh" viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-9.5A3.5 3.5 0 0 1 12 8a3.5 3.5 0 0 1 7 2.5c0 5.1-7 9.5-7 9.5z"/></symbol>
+  <symbol id="a-kinhdi" viewBox="0 0 24 24"><path d="M6 20V10a6 6 0 0 1 12 0v10l-2-2-2 2-2-2-2 2-2-2zM10 10v1M14 10v1"/></symbol>
+  <symbol id="a-trinhtham" viewBox="0 0 24 24"><path d="M10.5 17a6.5 6.5 0 1 1 0-13 6.5 6.5 0 0 1 0 13zM15.5 15.5 21 21"/></symbol>
+  <symbol id="a-phieuluu" viewBox="0 0 24 24"><path d="M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18zM15 9l-1.5 4.5L9 15l1.5-4.5z"/></symbol>
+  <symbol id="a-user" viewBox="0 0 24 24"><path d="M9 18V6l10-2v12M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM19 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z"/></symbol>
+  <symbol id="a-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></symbol>
+  <!-- [GIỌNG ĐỌC] kết thúc -->
   <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="18.5" cy="12" r="1.9"/></symbol>
 </svg>
 
@@ -385,6 +395,10 @@
     <div class="field" id="ambField">
       <span class="lbl">Nhạc nền</span>
       <div class="amb-grid" id="ambGrid" role="group" aria-label="Chọn nhạc nền"></div>
+      <span class="lbl amb-sub">Nhạc theo thể loại truyện</span>
+      <div class="amb-grid" id="ambMusic" role="group" aria-label="Nhạc theo thể loại truyện"></div>
+      <span class="lbl amb-sub">Nhạc của bạn</span>
+      <div class="amb-user" id="ambUser"></div>
       <div class="amb-more" id="ambMore" hidden>
         <label for="ambVol">Âm lượng nhạc nền <output id="ambVolOut">35%</output></label>
         <input type="range" id="ambVol" min="0" max="100" step="1">
@@ -392,7 +406,7 @@
       </div>
       <label for="voiceVol">Âm lượng giọng đọc <output id="voiceVolOut">100%</output></label>
       <input type="range" id="voiceVol" min="10" max="100" step="1">
-      <p class="hint">Âm thanh nền được tạo ngay trên máy, không cần mạng. Nhạc nền tự dừng khi bạn tạm dừng đọc.</p>
+      <p class="hint">Âm thanh thiên nhiên và nhạc theo thể loại được tạo ngay trên máy, không cần mạng. Nhạc của bạn là tệp âm thanh bạn tự thêm, phát lặp lại. Nhạc nền tự dừng khi bạn tạm dừng đọc.</p>
     </div>
     <div class="field" id="vdField">
       <span class="lbl">Sửa cách đọc</span>
