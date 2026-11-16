@@ -152,6 +152,10 @@ async function exportDialog(id) {
     const r = current(), todo = r.list;
     const n = sum(todo), sec = n / CHARS_PER_SEC;
     const over = n > EXPORT_MAX_CHARS;
+    // Chỗ trống của máy (chừa 500 MB) và giới hạn dung lượng tệp nghe
+    const bytes = sec * BYTES_PER_SEC;
+    const noRoom = ls.freeBytes != null && todo.length && bytes + MIN_FREE > ls.freeBytes;
+    const overLimit = ls.limitMb > 0 && bytes > ls.limitMb * 1048576;
     const replace = D.have && !done.size && D.have.chapters.length;
     for (const b of $('#xpMode').children) b.setAttribute('aria-pressed', b.dataset.m === D.mode);
     for (const m of ['next', 'range', 'pick']) $('#xpM_' + m).hidden = D.mode !== m;
@@ -174,9 +178,11 @@ async function exportDialog(id) {
       : !todo.length ? (D.mode === 'pick' ? 'Chưa chọn chương nào.' : 'Các chương này đã xuất xong với giọng đã chọn.')
       : `${D.mode === 'pick' ? `${todo.length} chương` : `${span} · ${todo.length} chương`} · khoảng <b>${fmtDur(sec * 1000)}</b> nghe · <b>${fmtSize(sec * BYTES_PER_SEC)}</b>`
         + (over ? `<br><span class="xp-warn">Quá dài cho một lần xuất (tối đa khoảng 32 giờ nghe).${D.mode === 'pick' ? ' Hãy bỏ bớt chương.' : ''}</span>${fix}` : '')
+        + (noRoom ? `<br><span class="xp-warn">Máy không đủ chỗ trống (còn ${fmtSize(ls.freeBytes)}). Hãy chọn ít chương hơn hoặc xoá bớt tệp.</span>` : '')
+        + (!noRoom && overLimit ? `<br><span class="xp-warn">Lớn hơn giới hạn tệp nghe (${fmtLimit(ls.limitMb)}). Hãy chọn ít chương hơn hoặc tăng giới hạn ở thẻ Tệp nghe.</span>` : '')
         + (r.capped ? '<br><span class="xp-note">Đã dừng ở mức tối đa của một lần xuất (khoảng 32 giờ nghe).</span>' : '')
         + (replace ? `<br><span class="xp-warn">Tệp đã xuất bằng giọng khác (${esc(D.have.voiceName || D.have.voiceId)}) sẽ bị thay.</span>` : '');
-    $('#xpGo').disabled = !todo.length || over;
+    $('#xpGo').disabled = !todo.length || over || noRoom || overLimit;
     D.todo = todo;
   };
 
@@ -293,6 +299,21 @@ async function exportDialog(id) {
 
 /** Danh sách chọn từng chương: sách dài gộp theo nhóm chừng này chương. */
 const GROUP = 100;
+const MIN_FREE = 500 * 1048576;
+const LIMITS = [1024, 2048, 4096, 8192, 16384, 0];
+const fmtLimit = mb => !mb ? 'Không giới hạn' : mb % 1024 ? mb + ' MB' : mb / 1024 + ' GB';
+/** Bảng chọn giới hạn tổng dung lượng tệp nghe. */
+function limitSheet() {
+  const cur = st.list?.limitMb ?? 4096;
+  sheet({
+    head: `<div class="sheet-ttl"><b>Giới hạn dung lượng tệp nghe</b><small>Khi vượt mức, app tự xoá các chương đã nghe xong, tệp cũ nhất trước. Chương chưa nghe không bị xoá.</small></div>`,
+    actions: LIMITS.map(mb => ({ label: fmtLimit(mb) + (mb === cur ? ' · đang dùng' : ''), run: async () => {
+      try { await app.player.exportSetLimit(mb); toast('Giới hạn tệp nghe: ' + fmtLimit(mb)); } catch (e) { toast(e?.message || 'Không đổi được', true); }
+      renderFiles();
+    } }))
+  });
+}
+
 /** Tối đa số ký tự mỗi lần xuất (≈ 32 giờ nghe). */
 const EXPORT_MAX_CHARS = 1_500_000;
 
@@ -380,7 +401,7 @@ async function autoAhead(bookId, ch, force) {
 const isOpen = () => !!$('#pgFiles') && !$('#pgFiles').hidden;
 async function listExports() {
   if (!canExport()) return { items: [], bytes: 0 };
-  try { const r = await app.player.exportList(); return { items: r.items || [], bytes: r.bytes || 0, running: r.running, freeBytes: r.freeBytes }; }
+  try { const r = await app.player.exportList(); return { items: r.items || [], bytes: r.bytes || 0, running: r.running, freeBytes: r.freeBytes, limitMb: r.limitMb }; }
   catch { return { items: [], bytes: 0 }; }
 }
 
@@ -400,6 +421,7 @@ async function renderFiles() {
   const items = [...r.items].sort((a, b) => (b.updated || 0) - (a.updated || 0));
   box.innerHTML = `<div id="xpRun"></div>` + (items.length ? items.map(x => fileCard(x, byId.get(x.bookId))).join('') :
     `<div class="card empty-card"><b>Chưa có tệp nghe nào</b>Mở menu <b>•••</b> của một cuốn sách và chọn <b>Xuất tệp nghe</b>. Giọng Turbo xuất nhanh nhất.</div>`) +
+    (r.limitMb != null ? `<button type="button" class="xp-limit" id="xpLimit"><span><b>Giới hạn dung lượng</b><small>${r.limitMb ? `Đã dùng ${fmtSize(r.bytes || 0)} / ${fmtLimit(r.limitMb)} · vượt mức thì tự xoá chương đã nghe xong` : 'Không giới hạn · không tự xoá'}</small></span><svg class="ic st"><use href="#i-chev"/></svg></button>` : '') +
     (r.freeBytes ? `<p class="hint xp-free">Máy còn trống ${fmtSize(r.freeBytes)}. Mỗi giờ nghe chiếm khoảng ${fmtSize(3600 * BYTES_PER_SEC)}.</p>` : '');
   paintRun();
 }
@@ -479,6 +501,7 @@ async function del(id, ch) {
 }
 
 async function onClick(e) {
+  if (e.target.closest('#xpLimit')) { limitSheet(); return; }
   const b = e.target.closest('[data-xact]'); if (!b) return;
   const host = b.closest('[data-xb]');
   const id = host?.dataset.xb; if (!id) return;

@@ -121,5 +121,7 @@ export class NativePlayer {
   exportDelete(bookId, ch) { return Sherpa.exportDelete(ch == null ? { bookId } : { bookId, ch }); }
   exportShare(bookId, ch) { return Sherpa.exportShare(ch == null ? { bookId } : { bookId, ch }); }
   exportSave(bookId, ch) { return Sherpa.exportSave(ch == null ? { bookId } : { bookId, ch }); }
+  /** Giới hạn tổng dung lượng tệp nghe (MB, 0 = không giới hạn); vượt thì tự xoá chương đã nghe xong. */
+  exportSetLimit(mb) { return Sherpa.exportSetLimit({ mb }); }
   onExport(fn) { Sherpa.addListener('export', fn); }
 }

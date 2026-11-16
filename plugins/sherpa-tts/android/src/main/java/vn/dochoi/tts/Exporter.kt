@@ -174,7 +174,7 @@ object Exporter {
     /** Xoá cả cuốn (ch = null) hoặc một chương. */
     fun delete(ctx: Context, bookId: String, ch: Int?) {
         if (ch == null) cancel(ctx, bookId)
-        Player.onExportChanged(bookId)
+        Player.onExportChanged(bookId, ch)
         synchronized(lock) {
             val dir = dirOf(ctx, bookId)
             if (ch == null) { dir.deleteRecursively(); cache.remove(bookId); hashOk.keys.removeAll { it.startsWith("$bookId|") }; return }
@@ -185,6 +185,64 @@ object Exporter {
             else saveIndex(ctx, bookId, ix)
         }
     }
+
+    /* ---------------- Giới hạn dung lượng ---------------- */
+
+    /** Luôn chừa lại chừng này chỗ trống cho máy. */
+    private const val MIN_FREE = 500L * 1024 * 1024
+    private const val BYTES_PER_CHAR = 6000.0 / 13 // AAC 48 kbps, khoảng 13 ký tự mỗi giây
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("doc_ho", Context.MODE_PRIVATE)
+
+    /** Giới hạn tổng dung lượng tệp nghe (MB); 0 = không giới hạn. Mặc định 4 GB. */
+    fun limitMb(ctx: Context): Long = prefs(ctx).getLong("exportLimitMb", 4096L)
+    fun setLimitMb(ctx: Context, mb: Long) {
+        prefs(ctx).edit().putLong("exportLimitMb", mb.coerceAtLeast(0L)).apply()
+        makeRoom(ctx, 0L)
+    }
+
+    private fun usedBytes(ctx: Context): Long {
+        var n = 0L
+        for (d in root(ctx).listFiles() ?: emptyArray()) {
+            if (!d.isDirectory || d.name.startsWith("_")) continue
+            for (f in d.listFiles() ?: emptyArray()) if (f.name.endsWith(".m4a")) n += f.length()
+        }
+        return n
+    }
+
+    /**
+     * Giữ tổng dung lượng (cộng thêm [extra] sắp ghi) trong giới hạn: xoá các chương đã nghe xong
+     * (nằm trước vị trí đang nghe của cuốn đó), tệp cũ nhất trước. Chương chưa nghe không bị xoá.
+     * Trả về false nếu vẫn vượt giới hạn.
+     */
+    private fun makeRoom(ctx: Context, extra: Long): Boolean {
+        val limit = limitMb(ctx) * 1024 * 1024
+        if (limit <= 0) return true
+        var used = usedBytes(ctx)
+        if (used + extra <= limit) return true
+        val olds = ArrayList<Triple<String, Int, File>>()
+        for (d in root(ctx).listFiles() ?: emptyArray()) {
+            if (!d.isDirectory || d.name.startsWith("_")) continue
+            val ix = readJson(File(d, "book.json")) ?: continue
+            val id = ix.optString("bookId")
+            if (id.isEmpty()) continue
+            val pos = (try { Player.savedPosition(id)?.first } catch (_: Exception) { null }) ?: continue
+            val chs = ix.optJSONObject("chapters") ?: continue
+            for (k in chs.keys()) {
+                val c = k.toIntOrNull() ?: continue
+                if (c < pos) olds += Triple(id, c, File(d, chs.getJSONObject(k).optString("file")))
+            }
+        }
+        olds.sortBy { it.third.lastModified() }
+        for ((id, c, f) in olds) {
+            if (used + extra <= limit) break
+            val len = f.length()
+            delete(ctx, id, c)
+            used -= len
+        }
+        return used + extra <= limit
+    }
+
+    private fun gb(mb: Long) = if (mb % 1024 == 0L) "${mb / 1024} GB" else "$mb MB"
 
     /** Danh sách sách đã xuất (kể cả đang xuất) cho thẻ "Tệp nghe". */
     fun list(ctx: Context): JSObject {
@@ -218,6 +276,7 @@ object Exporter {
         r.put("items", items); r.put("bytes", bytes)
         progress?.let { r.put("running", it) }
         r.put("freeBytes", ctx.filesDir.usableSpace)
+        r.put("limitMb", limitMb(ctx))
         return r
     }
 
@@ -366,6 +425,12 @@ object Exporter {
                 val ch = c.getInt("ch")
                 val sa = c.optJSONArray("sentences") ?: JSONArray()
                 val sents = (0 until sa.length()).map { sa.getString(it) }
+                // Chỗ trống và giới hạn dung lượng: kiểm tra trước mỗi chương
+                val need = (sents.sumOf { it.length } * BYTES_PER_CHAR).toLong()
+                if (ctx.filesDir.usableSpace - need < MIN_FREE)
+                    throw IllegalStateException("Máy sắp hết chỗ trống. Hãy xoá bớt tệp rồi xuất tiếp.")
+                if (!makeRoom(ctx, need))
+                    throw IllegalStateException("Tệp nghe đã đạt giới hạn ${gb(limitMb(ctx))}. Hãy xoá bớt tệp hoặc tăng giới hạn ở thẻ Tệp nghe.")
                 val res = renderChapter(engine, File(dir, "$ch.m4a"), sents) { i ->
                     if (stopAll || cancelId == bookId) return@renderChapter false
                     val done = doneSents + i

@@ -428,8 +428,9 @@ object Player {
     }
 
     /** Xoá tệp đã xuất của cuốn đang mở: thả tệp đang phát để không phát tiếp tệp đã xoá. */
-    fun onExportChanged(id: String) { main.post {
+    fun onExportChanged(id: String, c: Int? = null) { main.post {
         if (id != bookId) return@post
+        if (c != null && c != ch) return@post // xoá chương khác chương đang phát: không đụng tới
         badFiles.clear()
         if (mp != null) { val was = playing; stopFile(); if (was) { gen++; speakCurrent() } }
     } }

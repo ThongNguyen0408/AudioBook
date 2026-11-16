@@ -303,6 +303,17 @@ public class SherpaTtsPlugin extends Plugin {
         });
     }
 
+    /** Giới hạn tổng dung lượng tệp nghe: { mb } (0 = không giới hạn). */
+    @PluginMethod
+    public void exportSetLimit(PluginCall call) {
+        Integer mb = call.getInt("mb");
+        if (mb == null) { call.reject("Thiếu giới hạn"); return; }
+        fx.execute(() -> {
+            try { Exporter.INSTANCE.setLimitMb(getContext(), mb.longValue()); call.resolve(); }
+            catch (Exception e) { call.reject(msg(e)); }
+        });
+    }
+
     @PluginMethod
     public void exportCancel(PluginCall call) {
         String id = call.getString("bookId");
