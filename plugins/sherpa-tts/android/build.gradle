@@ -55,6 +55,8 @@ dependencies {
     implementation project(':capacitor-android')
     implementation "org.jetbrains.kotlin:kotlin-stdlib:$kotlin_version"
     implementation 'androidx.core:core:1.13.1'
+    // getActivity() của Capacitor trả về AppCompatActivity (app đã có sẵn thư viện này)
+    compileOnly 'androidx.appcompat:appcompat:1.7.0'
     // MediaSession + thông báo kiểu trình phát nhạc
     implementation 'androidx.media:media:1.7.0'
     // Giải nén gói giọng .tar.bz2 tải về
