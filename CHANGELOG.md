@@ -36,6 +36,17 @@ Cách đánh số `A.B.C`: sửa lỗi nhỏ tăng `C`, thêm tính năng tăng 
   - Menu ••• của mỗi cuốn: Thông tin sách (độ dài, thời gian đọc/nghe ước tính, ngày thêm…), Sửa tên & tác giả,
     Đánh dấu đã đọc xong / chưa đọc.
   - Thêm sách từ tệp không ghi tác giả: tự tách tác giả từ tên tệp ("Mắt Biếc - Nguyễn Nhật Ánh.txt").
+  - Trang Kho sách thiết kế lại; "Đọc dở" đổi thành "Đang đọc".
+- **Giọng VieNeu-TTS v3 Turbo**: 25 giọng chất lượng cao chạy trên máy (mặc định Thục Đoan), chỉnh được mức
+  diễn cảm. Máy chậm thì app tạo giọng trước vài câu, có vòng xoay "Đang tạo giọng" khi phải chờ.
+- **Thống kê**: thời gian nghe và tự đọc, theo từng cuốn, theo giờ trong ngày, sách đã đọc xong.
+- **Phòng thu**: dán link bài báo để nghe, nhận nội dung "Chia sẻ" từ app khác, hàng "Nghe sau",
+  dọn chữ thừa, sửa cách đọc từng từ, so sánh nhiều giọng.
+- **Xuất tệp nghe** (m4a) và thẻ Tệp nghe: chọn nhanh, chọn khoảng chương hoặc từng chương theo nhóm;
+  tự xuất sẵn các chương sắp nghe; giới hạn dung lượng (mặc định 4 GB), vượt thì tự xoá chương đã nghe xong.
+- **Nhạc nền theo thể loại truyện** và nhạc nền tự thêm từ tệp âm thanh trong máy.
+- Sửa lỗi app bị tắt khi mở sách rất lớn (vài nghìn chương); sửa tên chương lẫn mã XML;
+  sửa bảng Cài đặt nghe bị tràn ngang khi tên bản nhạc dài.
 
 ## 1.2.0 (15/11/2026)
 
