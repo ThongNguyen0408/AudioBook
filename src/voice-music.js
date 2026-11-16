@@ -113,31 +113,73 @@ function clock(sec, fn) {
 const clampI = (i, n) => i < 0 ? 0 : i >= n ? n - 1 : i;
 
 export const MUSIC = {
-  /** Tiên hiệp: đàn tranh ngũ cung thong thả, sáo ngân xa, tiếng vọng. */
+  /**
+   * Cổ phong (nhạc tiên hiệp): giai điệu ngũ cung chậm, buồn, có câu cú rõ ràng. Tiêu (sáo trầm) và đàn tranh
+   * thay nhau dẫn giai điệu; đàn tranh rải đệm, vuốt dây đầu mỗi đoạn; dây trầm ngân dưới cùng.
+   */
   tienhiep() {
-    const r = rng(), scale = [60, 62, 64, 67, 69, 72, 74, 76, 79, 81];
-    const pl = [pluck(r), pluck(r), pluck(r), pluck(r), pluck(r)], bass = pluck(r), fl = osc(.15, 5, .004), ec = echo(.36, .38, .4);
-    let i = 4, k = 0, v = 0, grace = 0, graceNote = 0, flLeft = 0;
-    const play = (m, a) => { pl[v = (v + 1) % pl.length].hit(hz(m), a, .9965); };
-    const tick = clock(.42, () => {
-      const s = k % 8;
-      if (r.unit() < (s >= 6 ? .25 : .7)) {
-        i = clampI(i + r.pick([-2, -1, -1, 1, 1, 2]), scale.length);
-        play(scale[i], .2 + .1 * r.unit());
-        if (r.unit() < .18) { grace = RATE * .21 | 0; graceNote = scale[clampI(i + r.pick([-1, 1]), scale.length)]; }
+    const r = rng(), ec = echo(.4, .42, .45);
+    // Các câu nhạc: [nốt, độ dài tính bằng nửa phách]; mỗi câu 16 nửa phách (thang La thứ ngũ cung)
+    const P = [
+      [[76, 3], [79, 1], [81, 4], [79, 2], [76, 2], [74, 4]],
+      [[72, 3], [74, 1], [76, 4], [74, 2], [72, 2], [69, 4]],
+      [[69, 2], [72, 2], [74, 2], [76, 2], [79, 3], [76, 1], [74, 4]],
+      [[76, 2], [74, 2], [72, 2], [69, 2], [67, 2], [69, 6]],
+      [[81, 3], [79, 1], [76, 4], [74, 2], [76, 2], [79, 4]],
+      [[76, 2], [79, 1], [76, 1], [74, 2], [72, 2], [74, 4], [69, 4]]
+    ];
+    const H = [[45, 48], [41, 45], [45, 43], [41, 45], [45, 43], [48, 45]];     // nốt trầm của từng nửa câu
+    const ARP = {
+      45: [45, 52, 57, 60, 64, 60, 57, 52], 48: [48, 55, 60, 64, 67, 64, 60, 55],
+      41: [41, 48, 53, 57, 60, 57, 53, 48], 43: [43, 50, 55, 57, 62, 57, 55, 50]
+    };
+    const PAIRS = [[0, 1], [2, 3], [4, 1], [5, 3]];                             // câu hỏi – câu đáp
+    const GL = [57, 60, 62, 64, 67, 69, 72, 74, 76, 79];                        // dây vuốt
+    const pl = Array.from({ length: 8 }, () => pluck(r)), lead = [pluck(r), pluck(r)], bass = pluck(r);
+    const pad = [osc(.2), osc(.2)], fl = osc(.25, 5.2, .006);
+    let v = 0, lv = 0, e = 0, ph = 0, pair = -1, second = false, fluteLead = false, ni = 0, left = 0;
+    let dip = 0, graceT = 0, graceTo = 0, echoIn = 0, echoNote = 0, gl = 0, glT = 0, glI = 0;
+    const play = (m, a) => { pl[v = (v + 1) % pl.length].hit(hz(m), a, .9968); };
+    const tick = clock(.44, () => {
+      if (e === 0) {
+        if (second) { ph = PAIRS[pair][1]; second = false; }
+        else {
+          let n = r.unit() * PAIRS.length | 0; if (n === pair) n = (n + 1) % PAIRS.length;
+          pair = n; ph = PAIRS[pair][0]; second = true;
+          fluteLead = !fluteLead;
+          if (!fluteLead) fl.to(0, .7);
+          if (r.unit() < .75) { gl = GL.length; glT = 1; glI = 0; }             // vuốt dây mở đoạn
+        }
+        ni = 0; left = 0;
       }
-      if (s === 0) bass.hit(hz(r.pick([48, 43, 48, 45])), .22, .998);
-      if (flLeft > 0 && --flLeft === 0) fl.to(0, 1.2);
-      if (k % 16 === 8 && r.unit() < .6) { fl.set(hz(scale[5 + (r.unit() * 4 | 0)])); fl.to(.06, .8); flLeft = 5 + (r.unit() * 4 | 0); }
-      else if (flLeft === 3 && r.unit() < .5) fl.set(hz(scale[4 + (r.unit() * 5 | 0)]));
-      k++;
+      const root = H[ph][e < 8 ? 0 : 1], s = e % 8;
+      if (s === 0) {
+        bass.hit(hz(root), .2, .998);
+        pad[0].set(hz(root + 12)); pad[1].set(hz(root + 19)); pad[0].to(.024, 1.5); pad[1].to(.016, 1.5);
+      } else if (r.unit() < .85) play(ARP[root][s], .06 + .03 * r.unit());
+      if (left === 0 && ni < P[ph].length) {
+        const [m, d] = P[ph][ni++]; left = d;
+        if (fluteLead) {
+          // Tiêu: luyến từ nốt dưới lên (thỉnh thoảng), ngắt nhẹ giữa hai nốt
+          if (r.unit() < .3) { fl.set(hz(m - 2)); graceT = RATE * .07 | 0; graceTo = m; } else fl.set(hz(m));
+          fl.to(.03, .02); dip = RATE * .03 | 0;
+        } else {
+          lead[lv = 1 - lv].hit(hz(m), .26, .9972);
+          if (d >= 4) { echoIn = 2; echoNote = m + 12; }                         // nốt dài: điểm thêm quãng tám
+        }
+      }
+      if (left > 0) left--;
+      if (echoIn > 0 && --echoIn === 0) play(echoNote, .09);
+      e = (e + 1) % 16;
     });
     return () => {
       tick();
-      if (grace > 0 && --grace === 0) play(graceNote, .14);
-      let s = bass.next() + fl.next();
+      if (gl > 0 && --glT <= 0) { glT = RATE * .045 | 0; play(GL[glI], .05 + .007 * glI); glI++; gl--; }
+      if (dip > 0 && --dip === 0) fl.to(.1, .08);
+      if (graceT > 0 && --graceT === 0) fl.set(hz(graceTo));
+      let s = bass.next() + fl.next() + pad[0].next() + pad[1].next() + lead[0].next() + lead[1].next();
       for (const p of pl) s += p.next();
-      return ec(s) * 2.0;
+      return ec(s) * 1.3;
     };
   },
 
