@@ -167,6 +167,29 @@ public class SherpaTtsPlugin extends Plugin {
         call.resolve();
     }
 
+    /* ---- Nhạc nền do app tạo sẵn thành đoạn lặp (AmbientGen.kt) ---- */
+
+    @PluginMethod
+    public void ambientHas(PluginCall call) {
+        String type = str(call, "type"); int ver = call.getInt("ver", 0);
+        JSObject r = new JSObject(); r.put("ok", AmbientGen.INSTANCE.has(getContext(), type, ver)); call.resolve(r);
+    }
+
+    /** Nhận một phần đoạn nhạc: { type, ver, part, data (base64 PCM 16 bit), last }. */
+    @PluginMethod
+    public void ambientCache(PluginCall call) {
+        String type = str(call, "type"), data = str(call, "data");
+        int ver = call.getInt("ver", 0), part = call.getInt("part", 0);
+        boolean last = call.getBoolean("last", false);
+        fx.execute(() -> {
+            try {
+                byte[] b = android.util.Base64.decode(data, android.util.Base64.DEFAULT);
+                AmbientGen.INSTANCE.write(getContext(), type, ver, part, b, last);
+                call.resolve();
+            } catch (Exception e) { call.reject(msg(e)); }
+        });
+    }
+
     /* ---- Nhạc nền người dùng tự thêm (AmbientFiles.kt) ---- */
 
     @PluginMethod
