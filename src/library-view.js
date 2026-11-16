@@ -275,7 +275,7 @@ function renderHome(all) {
           <button class="btn" type="button" data-go="catalog"><svg class="ic st"><use href="#i-dl"/></svg>Kho sách</button></div></div></article>`;
   }
 
-  // Các cuốn đọc dở khác
+  // Các cuốn đang đọc khác
   const others = reading.slice(1, 10);
   $('#secReading').hidden = !others.length;
   $('#readingRow').innerHTML = others.map(miniTile).join('');
@@ -580,14 +580,49 @@ async function renderCatalogRows() {
   paintCatalogRows();
   if (page === 'catalog') renderCatalogPage();
 }
+/* Trang Kho sách: ô tìm + chip thể loại; "Tất cả" xếp mỗi thể loại một kệ cuộn ngang, lọc/tìm thì ra lưới bìa. */
+const catView = { g: '', q: '' };
+const LOOSE = 'Sách lẻ';
+const genreOf = c => c.genre || LOOSE;
+const fold = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase();
+function catTile(c) {
+  const have = c.inLibrary && c.bookId;
+  return `<article class="ctile" data-cat="${esc(c.id)}" role="button" tabindex="0">
+    <span class="ctile-cv">${coverArt({ title: c.title, author: c.author, coverUrl: c.coverUrl })}${have ? '<span class="done-badge" title="Đã có trong tủ sách"><svg class="ic"><use href="#i-check"/></svg></span>' : ''}</span>
+    <b>${esc(c.title)}</b><small>${esc(c.author || genreOf(c))}</small>
+    <div class="ctile-foot">${catFoot(c)}</div>
+  </article>`;
+}
 function renderCatalogPage() {
-  $('#catCount').textContent = cat.items.length ? cat.items.length + ' cuốn' : '';
-  if (!cat.items.length) { $('#catList').innerHTML = catEmpty(); return; }
-  // Xếp theo thể loại (tên thư mục trên Drive), mỗi thể loại một tiêu đề
+  const items = cat.items;
+  $('#catCount').textContent = items.length ? items.length + ' cuốn' : '';
   const groups = new Map();
-  for (const c of cat.items) { const g = c.genre || 'Sách lẻ'; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(c); }
-  $('#catList').innerHTML = [...groups].map(([g, list]) =>
-    `<h2 class="cat-h">${esc(g)}<small>${list.length} cuốn</small></h2>` + list.map(catCard).join('')).join('');
+  for (const c of items) { const g = genreOf(c); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(c); }
+  // Thể loại có tên xếp theo vần, "Sách lẻ" để cuối
+  const gs = [...groups.keys()].sort((a, b) => (a === LOOSE) - (b === LOOSE) || a.localeCompare(b, 'vi'));
+  if (catView.g && !groups.has(catView.g)) catView.g = '';
+  const show = items.length > 0;
+  $('#pgCatalog .cat-tools').hidden = !show;
+  $('#catChips').hidden = gs.length < 2;
+  $('#catChips').innerHTML = [['', 'Tất cả', items.length], ...gs.map(g => [g, g, groups.get(g).length])].map(([k, l, n]) =>
+    `<button type="button" role="tab" aria-pressed="${catView.g === k}" data-catg="${esc(k)}">${esc(l)}<span class="n">${n}</span></button>`).join('');
+  const list = $('#catList');
+  if (!show) { list.className = 'cat-list'; list.innerHTML = catEmpty(); return; }
+  const q = fold(catView.q.trim());
+  if (!catView.g && !q && gs.length > 1) {
+    list.className = 'cat-list';
+    list.innerHTML = gs.map(g => {
+      const l = groups.get(g);
+      return `<section class="sec cat-sec"><div class="sec-h"><button type="button" class="sec-link" data-catg="${esc(g)}"><h2>${esc(g)}</h2><svg class="ic st"><use href="#i-chev"/></svg></button><span class="sec-n">${l.length} cuốn</span></div>
+        <div class="crow">${l.map(catTile).join('')}</div></section>`;
+    }).join('');
+    return;
+  }
+  const hit = items.filter(c => (!catView.g || genreOf(c) === catView.g) &&
+    (!q || fold(c.title + ' ' + (c.author || '') + ' ' + (c.translator || '')).includes(q)));
+  list.className = 'cat-list tiles';
+  list.innerHTML = hit.length ? hit.map(catTile).join('')
+    : `<div class="card empty-card"><b>Không thấy cuốn nào</b><span>Thử từ khoá khác hoặc chọn “Tất cả”.</span></div>`;
 }
 const catById = id => cat.items.find(c => String(c.id) === String(id));
 
@@ -740,6 +775,13 @@ export function init() {
     if (e.target.closest('[data-open]')) return; // để reader.js mở sách
     const cc = e.target.closest('[data-cat]');
     if (cc) { const c = catById(cc.dataset.cat); if (c?.inLibrary && c.bookId) app.openBook(c.bookId); else catMenu(cc.dataset.cat); }
+  });
+  // Kho sách: tìm và lọc thể loại
+  $('#catSearch').addEventListener('input', e => { catView.q = e.target.value; renderCatalogPage(); });
+  $('#pgCatalog').addEventListener('click', e => {
+    const g = e.target.closest('[data-catg]'); if (!g) return;
+    e.stopPropagation(); catView.g = g.dataset.catg; renderCatalogPage();
+    $('#catChips [aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
   });
   // Thư viện: kiểu xem, chọn nhiều, kệ sách
   $('#viewBtn').addEventListener('click', () => {

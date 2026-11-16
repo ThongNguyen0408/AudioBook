@@ -216,10 +216,27 @@ button.cover:hover{transform:translateY(-3px)}
 .row-item > .ic{color:var(--muted)}
 
 /* ---------- Kho sách (trang đầy đủ) ---------- */
-.cat-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin-top:-14px}
-.cat-h{grid-column:1/-1;margin:14px 2px 0;font-size:17px;display:flex;align-items:baseline;gap:8px}
-.cat-h:first-child{margin-top:0}
-.cat-h small{font-size:13px;font-weight:500;color:var(--muted)}
+/* Kho sách: ô tìm + lọc thể loại, kệ bìa cuộn ngang theo thể loại, lưới bìa khi lọc */
+.cat-tools{display:flex;flex-direction:column;gap:12px;margin-top:-14px}
+.cat-tools[hidden]{display:none}
+.cat-tools .filters{flex:none;margin:0 calc(-1 * var(--gut-r)) 0 calc(-1 * var(--gut-l));padding:0 var(--gut-r) 0 var(--gut-l);scroll-padding:0 var(--gut-r) 0 var(--gut-l)}
+.cat-list{display:flex;flex-direction:column;gap:26px;margin-top:-8px}
+.cat-sec{gap:12px}
+.cat-sec .sec-h{justify-content:flex-start;gap:8px}
+.cat-sec h2{font-size:20px}
+.sec-n{margin-left:auto;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+.cat-list.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:22px 14px}
+.cat-list.tiles > .empty-card{grid-column:1/-1}
+.ctile{flex:0 0 118px;display:flex;flex-direction:column;gap:2px;min-width:0;cursor:pointer;scroll-snap-align:start;text-align:left;animation:rise .3s ease-out backwards}
+.ctile:active .ctile-cv{transform:scale(.97)}
+.ctile-cv{position:relative;display:block;margin-bottom:7px;transition:transform .15s}
+.ctile-cv .cover{width:100%}
+.ctile-cv .done-badge{top:6px;right:6px;width:22px;height:22px}
+.ctile b{font-size:14px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ctile small{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ctile-foot{margin-top:auto;padding-top:4px;min-width:0;display:flex}
+.ctile-foot .dl-btn{font-size:13px;max-width:100%}
+.ctile-foot .dl-btn .ic{width:15px;height:15px}
 
 /* ---------- Thanh điều hướng nổi + nút nghe nhanh ---------- */
 .tabbar{position:fixed;z-index:30;left:0;right:0;bottom:0;display:flex;align-items:center;gap:10px;

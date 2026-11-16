@@ -83,7 +83,7 @@
           </div>
         </header>
 
-        <!-- Cuốn đang đọc dở gần nhất: thẻ lớn với nút Đọc tiếp / Nghe -->
+        <!-- Cuốn đang đọc gần nhất: thẻ lớn với nút Đọc tiếp / Nghe -->
         <section class="hero-wrap" id="heroBox" aria-label="Tiếp tục đọc"></section>
 
         <!-- Mục tiêu hôm nay + lối tắt -->
@@ -101,7 +101,7 @@
         </div>
 
         <section class="sec" id="secReading">
-          <div class="sec-h"><button type="button" class="sec-link" data-go="lib" data-filter="reading"><h2>Đọc dở</h2><svg class="ic st"><use href="#i-chev"/></svg></button></div>
+          <div class="sec-h"><button type="button" class="sec-link" data-go="lib" data-filter="reading"><h2>Đang đọc</h2><svg class="ic st"><use href="#i-chev"/></svg></button></div>
           <div class="crow" id="readingRow"></div>
         </section>
         <section class="sec" id="secShelves" hidden>
@@ -187,7 +187,12 @@
         <header class="page-head">
           <button class="iconbtn" type="button" data-go="home" aria-label="Về trang chủ"><svg class="ic"><use href="#i-left"/></svg></button>
           <h1>Kho sách</h1><span id="catCount"></span>
+          <button class="iconbtn" type="button" data-catrefresh aria-label="Làm mới kho sách"><svg class="ic st"><use href="#i-refresh"/></svg></button>
         </header>
+        <div class="cat-tools">
+          <label class="search" for="catSearch"><svg class="ic"><use href="#i-search"/></svg><input id="catSearch" type="search" placeholder="Tìm tên sách, tác giả" autocomplete="off" enterkeyhint="search"></label>
+          <div class="filters" id="catChips" role="tablist" aria-label="Thể loại"></div>
+        </div>
         <div class="cat-list" id="catList"></div>
       </section>
     </main>
