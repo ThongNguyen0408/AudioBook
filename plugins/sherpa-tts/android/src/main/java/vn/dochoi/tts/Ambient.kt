@@ -26,12 +26,11 @@ import kotlin.math.sin
 object Ambient {
     const val RATE = 22050
     private const val BLOCK = 1024
-    val TYPES = listOf("off", "rain", "ocean", "wind", "fire", "night", "white", "pink", "brown")
+    val TYPES = listOf("off", "rain", "ocean", "wind", "fire", "night", "white", "pink", "brown") + AmbientMusic.TYPES
 
     /** Nhạc người dùng tự thêm có type dạng "user:<mã>" (tệp nằm trong filesDir/ambient, xem AmbientFiles). */
     fun isUser(t: String) = t.startsWith("user:")
-    /** Ngoài các loại trên: nhạc do app tạo sẵn thành đoạn lặp (AmbientGen), có tệp thì phát được. */
-    fun isValid(t: String) = t in TYPES || isUser(t) || (try { AmbientGen.find(Player.app, t) != null } catch (_: Exception) { false })
+    fun isValid(t: String) = t in TYPES || isUser(t)
 
     @Volatile var type = "off"; private set
     @Volatile var volume = 0.35f; private set
@@ -232,7 +231,7 @@ object Ambient {
     /** Một bản nhạc tự thêm vừa bị xoá: nếu đang phát thì thả tệp. */
     fun onUserDeleted(id: String) { main.post { if (userPath.isNotEmpty() && type == "user:$id") { type = "off"; releaseUser(); update() } else if (!isUser(type)) releaseUser() } }
 
-    private fun makeGen(t: String): Gen? = when (t) {
+    private fun makeGen(t: String): Gen = AmbientMusic.make(t)?.let { m -> object : Gen { override fun next() = m.next() } } ?: when (t) {
         "rain" -> Rain()
         "ocean" -> Ocean()
         "wind" -> Wind()
@@ -240,14 +239,7 @@ object Ambient {
         "night" -> Night()
         "white" -> White()
         "pink" -> Pink()
-        "brown" -> Brown()
-        else -> (try { AmbientGen.find(Player.app, t) } catch (_: Exception) { null })?.let { AmbientGen.load(it) }?.let { PcmLoop(it) }
-    }
-
-    /** Phát lặp một đoạn nhạc đã tạo sẵn (AmbientGen). */
-    private class PcmLoop(private val pcm: ShortArray) : Gen {
-        private var p = 0
-        override fun next(): Float { val v = pcm[p] / 32768f; if (++p >= pcm.size) p = 0; return v }
+        else -> Brown()
     }
 
     /* ---------------- Khối dựng âm thanh ---------------- */

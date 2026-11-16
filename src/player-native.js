@@ -113,10 +113,6 @@ export class NativePlayer {
   ambientPick() { return Sherpa.ambientPick(); }
   ambientRename(id, name) { return Sherpa.ambientRename({ id, name }); }
   ambientDelete(id) { return Sherpa.ambientDelete({ id }); }
-  /* ---- Nhạc nền do app tạo (voice-music.js) gửi xuống thành đoạn lặp (AmbientGen.kt) ---- */
-  ambientHas(type, ver) { return Sherpa.ambientHas({ type, ver }).then(r => !!r.ok).catch(() => false); }
-  /** Gửi một phần dữ liệu (base64 của PCM 16 bit mono 22 050 Hz). part 0 bắt đầu tệp mới. */
-  ambientCache(type, ver, part, data, last) { return Sherpa.ambientCache({ type, ver, part, data, last }); }
   /** Âm lượng giọng đọc 0..1, độc lập với nhạc nền. */
   setVoiceVolume(v) { return Sherpa.setOptions({ volume: v }).catch(() => {}); }
 

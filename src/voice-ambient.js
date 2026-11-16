@@ -1,35 +1,25 @@
-// [Vùng: GIỌNG ĐỌC] Nhạc nền (âm thanh thiên nhiên, nhạc do máy tạo, nhạc người dùng tự thêm) và âm lượng giọng đọc.
+// [Vùng: GIỌNG ĐỌC] Nhạc nền (mưa, sóng biển, gió, lửa, đêm rừng, tiếng ồn trắng/hồng/nâu) và âm lượng giọng đọc.
 //
-// Trên Android: vài âm thanh cơ bản (NATIVE) được Kotlin tạo trực tiếp (Ambient.kt). Các âm thanh và bản nhạc còn lại
-// được tạo ở đây thành một đoạn lặp liền mạch, gửi xuống plugin lưu lại (AmbientGen.kt) rồi phát lặp,
-// nên vẫn phát khi tắt màn hình. Chỉ tạo một lần cho mỗi bản (mất vài giây), lần sau phát ngay.
-// Trên trình duyệt (chạy thử), lớp WebAmbient bên dưới tạo đoạn lặp bằng cùng công thức rồi phát.
+// Trên Android, âm thanh được tạo trong Kotlin (plugins/sherpa-tts/.../Ambient.kt) nên phát được khi tắt màn hình.
+// Trên trình duyệt (chạy thử), lớp WebAmbient bên dưới tạo một đoạn 12 giây bằng cùng công thức rồi phát lặp lại.
 // Thiết lập lưu trong localStorage (khoá dh:voice.ambient).
 
 import { app } from './core.js';
 import { LS } from './store.js';
 import { $, toast, fmtSize } from './ui.js';
 import { esc } from './text.js';
-import { MUSIC, MUSIC_GROUPS } from './voice-music.js';
+import { MUSIC, MUSIC_TYPES } from './voice-music.js';
 
-/** Âm thanh thiên nhiên hiện trong bảng chọn. */
-export const SOUNDS = [
-  ['rain', 'Mưa rơi'], ['storm', 'Giông bão'], ['wind', 'Gió núi'], ['city', 'Phố xá'], ['ocean', 'Sóng biển'], ['fire', 'Lửa trại'],
-  ['cave', 'Hang động'], ['night', 'Đêm hè'], ['birds', 'Rừng chim'], ['stream', 'Suối chảy'], ['eaves', 'Mưa mái hiên'], ['brown', 'Ồn nâu']
+export const AMBIENTS = [
+  ['off', 'Tắt'], ['rain', 'Mưa'], ['ocean', 'Sóng biển'], ['wind', 'Gió'], ['fire', 'Lửa trại'],
+  ['night', 'Đêm rừng'], ['white', 'Ồn trắng'], ['pink', 'Ồn hồng'], ['brown', 'Ồn nâu']
 ];
-/** Loại do Kotlin tạo trực tiếp (Ambient.kt); loại khác phải tạo sẵn đoạn lặp rồi gửi xuống. */
-const NATIVE = new Set(['off', 'rain', 'ocean', 'wind', 'fire', 'night', 'white', 'pink', 'brown']);
-/** Tăng số này khi sửa công thức nhạc/âm thanh để máy tạo lại đoạn lặp đã lưu. */
-const GEN_VER = 1;
-const NAMES = Object.fromEntries([...SOUNDS, ...MUSIC_GROUPS.flatMap(g => g[1])]);
 
 const KEY = 'voice.ambient';
 export const ambientSettings = Object.assign(
   { type: 'off', volume: 0.35, alone: false, voiceVolume: 1 },
   LS.get(KEY, {})
 );
-// Ồn trắng / ồn hồng không còn trong bảng chọn: chuyển sang ồn nâu (êm hơn)
-if (ambientSettings.type === 'white' || ambientSettings.type === 'pink') ambientSettings.type = 'brown';
 const saveSettings = () => LS.set(KEY, ambientSettings);
 
 /* ------------------------------------------------------------------ */
@@ -109,107 +99,6 @@ const GENS = {
   night() {
     const w = GENS.wind(), c1 = cricket(4300, .85, .18), c2 = cricket(4700, 1.3, .1);
     return () => w() * .35 + c1() + c2();
-  },
-  /** Giông bão: mưa nặng hạt, gió, sấm ì ầm xa (không có tiếng nổ chát chúa). */
-  storm() {
-    const r = rng(), rain = GENS.rain(), w = GENS.wind(), b = brown(), lp = lowPass(120), lp2 = lowPass(60);
-    let env = 0, decay = .9999, next = RATE * 6, swell = 0, sw = 0;
-    return () => {
-      if (--next <= 0) { next = RATE * (14 + 22 * (r() * .5 + .5)) | 0; swell = .5 + .5 * (r() * .5 + .5); sw = 0; decay = 1 - 1 / (RATE * (2 + 2 * (r() * .5 + .5))); }
-      if (swell) { sw += 1 / (RATE * .6); env += (swell - env) * .0005; if (sw >= 1) swell = 0; }
-      env *= decay;
-      const n = b();
-      const thunder = lp.f(n * 3) * env * (.7 + .3 * Math.sin(sw * 40)) + lp2.f(n * 4) * env;
-      return (rain() * 1.1 + w() * .3 + thunder * .8) * .6;
-    };
-  },
-  /** Phố xá về đêm: dòng xe xa ù ù, thỉnh thoảng một chiếc chạy ngang, tiếng người rất nhỏ. */
-  city() {
-    const r = rng(), b = brown(), p = pink(), hum = lowPass(260), road = drift(r, 8), bp = bandPass(600, 1.5), talk = bandPass(450, 4), tlk = drift(r, 3);
-    const cars = [0, 1].map(() => ({ t: 0, len: 1, on: false, bp: bandPass(300, 2) }));
-    return () => {
-      let s = hum.f(b() * 2) * (.6 + .4 * road()) * 1.4;
-      for (const c of cars) {
-        if (!c.on) { if (r() * .5 + .5 < .25 / RATE) { c.on = true; c.t = 0; c.len = RATE * (4 + 5 * (r() * .5 + .5)); } continue; }
-        const x = c.t++ / c.len; if (x >= 1) { c.on = false; continue; }
-        const e = Math.sin(Math.PI * x) ** 2;
-        if ((c.t & 63) === 0) c.bp.set(250 + 500 * e);
-        s += c.bp.f(p()) * e * 1.6;
-      }
-      const tl = tlk();
-      return (s + bp.f(p()) * .15 + talk.f(r()) * .05 * tl * tl) * .5;
-    };
-  },
-  /** Hang động: giọt nước rơi vọng dài, gió trầm luồn qua khe đá. */
-  cave() {
-    const r = rng(), p = pink(), drone = bandPass(140, 6), lvl = drift(r, 9);
-    const dl = new Float32Array(RATE * .23 | 0), dl2 = new Float32Array(RATE * .37 | 0); let i1 = 0, i2 = 0, lp = 0;
-    let ph = 0, f = 0, env = 0, next = RATE;
-    return () => {
-      if (--next <= 0) { next = RATE * (.4 + 2.2 * (r() * .5 + .5)) | 0; f = 900 + 1600 * (r() * .5 + .5); env = .3 + .7 * (r() * .5 + .5); ph = 0; }
-      let drop = 0;
-      if (env > .001) { f *= .99993; ph += f / RATE; if (ph >= 1) ph -= 1; env *= .9985; drop = Math.sin(2 * Math.PI * ph) * env * .35; }
-      const y1 = dl[i1], y2 = dl2[i2];
-      lp += .3 * ((y1 + y2) * .5 - lp);
-      dl[i1] = drop + lp * .55; dl2[i2] = drop + lp * .5;
-      if (++i1 >= dl.length) i1 = 0; if (++i2 >= dl2.length) i2 = 0;
-      return drop + (y1 + y2) * .45 + drone.f(p()) * (.4 + .6 * lvl()) * 1.2;
-    };
-  },
-  /** Rừng chim: vài loài chim hót lúc gần lúc xa trên nền lá xào xạc. */
-  birds() {
-    const r = rng(), leaves = GENS.wind();
-    const birds = [
-      { f: 3200, sweep: 1600, len: .09, gap: .07, notes: [3, 6], amp: .16, every: 4 },
-      { f: 2400, sweep: -900, len: .22, gap: .15, notes: [2, 3], amp: .13, every: 6 },
-      { f: 4300, sweep: 600, len: .04, gap: .05, notes: [6, 12], amp: .07, every: 5 }
-    ].map(b => ({ ...b, n: 0, t: 0, ph: 0, wait: RATE * b.every * (r() * .5 + .5) | 0, far: 1, base: b.f }));
-    return () => {
-      let s = leaves() * .25;
-      for (const b of birds) {
-        if (!b.n) { if (--b.wait <= 0) { b.n = b.notes[0] + ((r() * .5 + .5) * (b.notes[1] - b.notes[0] + 1) | 0); b.t = 0; b.far = .3 + .7 * (r() * .5 + .5); b.base = b.f * (.92 + .16 * (r() * .5 + .5)); } continue; }
-        const L = b.len * RATE, G = b.gap * RATE, x = b.t / L;
-        if (x < 1) {
-          const fq = b.base + b.sweep * x + 120 * Math.sin(x * 40);
-          b.ph += fq / RATE; if (b.ph >= 1) b.ph -= 1;
-          s += Math.sin(2 * Math.PI * b.ph) * Math.sin(Math.PI * x) ** 2 * b.amp * b.far;
-        }
-        if (++b.t >= L + G) { b.t = 0; if (--b.n === 0) b.wait = RATE * b.every * (.5 + (r() * .5 + .5)) | 0; }
-      }
-      return s * 2;
-    };
-  },
-  /** Suối chảy: nhiều dải nước róc rách, sủi bọt nhỏ, đều mà không đơn điệu. */
-  stream() {
-    const r = rng(), p = pink(), body = lowPass(900), hp = lowPass(250);
-    const bands = [500, 900, 1500, 2400].map(h => ({ bp: bandPass(h, 5), h, g: 0, gT: 0 }));
-    let t = 0, bph = 0, bf = 0, benv = 0;
-    return () => {
-      const n = p();
-      if (++t >= 128) {
-        t = 0;
-        for (const b of bands) { if (r() * .5 + .5 < .08) b.gT = (r() * .5 + .5) ** 2; b.bp.set(b.h * (.8 + .4 * (r() * .5 + .5))); }
-      }
-      let s = body.f(n) - hp.f(n);
-      for (const b of bands) { b.g += (b.gT - b.g) * .002; s += b.bp.f(r()) * b.g * .5; }
-      if (r() * .5 + .5 < 9 / RATE) { bf = 600 + 1400 * (r() * .5 + .5); benv = .2; }
-      if (benv > .001) { bf *= 1.0004; bph += bf / RATE; if (bph >= 1) bph -= 1; benv *= .996; s += Math.sin(2 * Math.PI * bph) * benv; }
-      return s * .65;
-    };
-  },
-  /** Mưa mái hiên: mưa nhẹ, nước nhỏ giọt tí tách xuống chậu, xuống thềm. */
-  eaves() {
-    const r = rng(), rain = GENS.rain(), drops = [0, 1, 2].map(() => ({ ph: 0, f: 0, env: 0 }));
-    return () => {
-      let s = rain() * .45;
-      if (r() * .5 + .5 < 2.2 / RATE) { const d = drops[(r() * .5 + .5) * 3 | 0]; d.f = 500 + 900 * (r() * .5 + .5); d.env = .25 + .35 * (r() * .5 + .5); }
-      for (const d of drops) {
-        if (d.env < .001) continue;
-        d.f *= 1.00005; d.ph += d.f / RATE; if (d.ph >= 1) d.ph -= 1; d.env *= .9975;
-        s += Math.sin(2 * Math.PI * d.ph) * d.env * .5;
-      }
-      return s * 1.6;
-    };
   }
 };
 Object.assign(GENS, MUSIC); // nhạc theo thể loại truyện (voice-music.js)
@@ -243,61 +132,6 @@ function renderLoop(ctx, type, seconds = 12) {
     out[i] = Math.max(-1, Math.min(1, v));
   }
   return buf;
-}
-
-/** Độ dài đoạn lặp: nhạc dài hơn để ít thấy lặp lại. */
-const loopSeconds = t => t in MUSIC ? 120 : 60;
-const tick = () => new Promise(r => setTimeout(r, 0));
-
-/**
- * Như renderLoop nhưng cho ra PCM 16 bit, và chia nhỏ việc tính (nhường máy mỗi ~1 giây âm thanh)
- * để giao diện không bị đơ trong lúc tạo. Đỉnh âm được nén mềm (tanh) thay vì cắt.
- */
-async function renderPcm(type, seconds) {
-  const n = RATE * seconds, fade = RATE * 1.5 | 0, step = RATE;
-  const g = GENS[type](), raw = new Float32Array(n + fade);
-  for (let i = 0; i < RATE * 2; i++) g();
-  for (let i = 0; i < raw.length; i += step) {
-    const end = Math.min(raw.length, i + step);
-    for (let j = i; j < end; j++) raw[j] = g();
-    await tick();
-  }
-  const out = new Int16Array(n);
-  for (let i = 0; i < n; i++) {
-    let v = raw[i];
-    if (i < fade) { const x = i / fade; v = v * x + raw[n + i] * (1 - x); }
-    out[i] = Math.tanh(v) * 32000;
-  }
-  return new Uint8Array(out.buffer);
-}
-function b64(bytes) {
-  let s = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-  return btoa(s);
-}
-
-/** Bản đang được tạo: loại → Promise<boolean>. */
-const building = {};
-/** Có cần tạo sẵn đoạn lặp cho loại này (chỉ trên Android) không. */
-const needsGen = t => !!app.player?.ambientCache && !NATIVE.has(t) && !t.startsWith('user:') && !!GENS[t];
-
-/** Bảo đảm plugin đã có đoạn lặp của loại `type` (tạo và gửi xuống nếu chưa). Trả về false nếu lỗi. */
-function ensureNative(type, quiet) {
-  if (!needsGen(type)) return Promise.resolve(true);
-  if (building[type]) return building[type];
-  const p = app.player;
-  building[type] = (async () => {
-    if (await p.ambientHas(type, GEN_VER)) return true;
-    sync();
-    if (!quiet) toast(`Đang tạo “${NAMES[type] || type}”… (chỉ lần đầu, vài giây)`);
-    const bytes = await renderPcm(type, loopSeconds(type)), CH = 192 * 1024;
-    for (let i = 0, part = 0; i < bytes.length; i += CH, part++) {
-      await p.ambientCache(type, GEN_VER, part, b64(bytes.subarray(i, i + CH)), i + CH >= bytes.length);
-    }
-    return true;
-  })().catch(err => { if (!quiet) toast(err?.message || 'Không tạo được nhạc nền', true); return false; })
-    .finally(() => { delete building[type]; sync(); });
-  return building[type];
 }
 
 /** Nhạc nền cho bản chạy thử trên trình duyệt (WebAudio). */
@@ -359,11 +193,7 @@ const canUser = () => !!app.player?.ambientPick;
 
 function sync() {
   const s = ambientSettings;
-  if (!$('#ambField')) return;
-  for (const b of document.querySelectorAll('#ambField [data-amb]')) {
-    b.setAttribute('aria-pressed', String(b.dataset.amb === s.type));
-    b.classList.toggle('busy', b.dataset.amb in building);
-  }
+  for (const b of document.querySelectorAll('#ambField [data-amb]')) b.setAttribute('aria-pressed', String(b.dataset.amb === s.type));
   $('#ambVol').value = Math.round(s.volume * 100); $('#ambVolOut').textContent = pct(s.volume);
   $('#voiceVol').value = Math.round(s.voiceVolume * 100); $('#voiceVolOut').textContent = pct(s.voiceVolume);
   $('#ambAlone').checked = !!s.alone;
@@ -422,36 +252,22 @@ async function onUserClick(e) {
   await loadUser();
 }
 
-let applyTok = 0;
-/** Lưu thiết lập và gửi cho bộ phát (trên Android, tạo sẵn đoạn lặp trước nếu cần). */
-async function apply(preview, quiet) {
+function apply(preview) {
   saveSettings(); sync();
-  const s = ambientSettings, tok = ++applyTok;
-  if (needsGen(s.type)) {
-    const ok = await ensureNative(s.type, quiet);
-    if (tok !== applyTok) return; // người dùng đã chọn bản khác trong lúc chờ
-    if (!ok) return;
-  }
+  const s = ambientSettings;
   app.player?.setAmbient?.({ type: s.type, volume: s.volume, alone: s.alone, preview });
 }
 
 export function init() {
-  const box = $('#ambGroups');
-  if (!box) return;
+  const grid = $('#ambGrid');
+  if (!grid) return;
   const btn = ([id, name]) =>
     `<button type="button" data-amb="${id}" aria-pressed="false"><svg class="ic st" aria-hidden="true"><use href="#a-${id}"/></svg><span>${name}</span></button>`;
-  const group = (title, list) =>
-    `<span class="lbl amb-sub">${title}</span><div class="amb-grid" role="group" aria-label="${title}">${list.map(btn).join('')}</div>`;
-  box.innerHTML = MUSIC_GROUPS.map(([t, l]) => group(t, l)).join('') + group('Âm thanh', SOUNDS);
+  grid.innerHTML = AMBIENTS.map(btn).join('');
+  $('#ambMusic').innerHTML = MUSIC_TYPES.map(btn).join('');
   $('#ambField').addEventListener('click', e => {
     const b = e.target.closest('[data-amb]');
-    if (b) {
-      // Bấm lại bản đang phát thì tắt
-      const t = b.dataset.amb;
-      ambientSettings.type = t === ambientSettings.type && t !== 'off' ? 'off' : t;
-      apply(true);
-      return;
-    }
+    if (b) { ambientSettings.type = b.dataset.amb; apply(true); return; }
     onUserClick(e);
   });
   loadUser();
@@ -463,8 +279,8 @@ export function init() {
   $('#voiceVol').addEventListener('change', () => { saveSettings(); app.player?.setVoiceVolume?.(ambientSettings.voiceVolume); });
   $('#ambAlone').addEventListener('change', e => { ambientSettings.alone = e.target.checked; apply(false); });
   sync();
-  // Gửi thiết lập đã lưu cho bộ phát lúc mở app (không phát thử; tạo lại đoạn lặp nếu đã bị dọn)
-  apply(false, true);
+  // Gửi thiết lập đã lưu cho bộ phát lúc mở app (không phát thử)
+  app.player?.setAmbient?.({ ...ambientSettings, preview: false });
   app.player?.setVoiceVolume?.(ambientSettings.voiceVolume);
   app.setAmbient = o => { Object.assign(ambientSettings, o); apply(!!o.preview); };
 }
