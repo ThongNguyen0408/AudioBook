@@ -44,16 +44,20 @@ class VoiceFile(val name: String, val url: String, val approx: Long)
  */
 object VoiceManager {
     const val NANO_ID = "vieneu-v3-nano"
+    const val TURBO_ID = "vieneu-v3-turbo"
+    private const val TURBO_HF = "https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo/resolve/main/onnx_int8/"
+    private const val MOSS_HF = "https://huggingface.co/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX/resolve/main/"
+    private const val DICT = "sea_g2p.bin"
     private const val NANO_HF = "https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Nano/resolve/main/"
     // Từ điển phát âm của sea-g2p: lấy đúng commit mà libseag2p_jni.so được build (xem native/seag2p/Cargo.toml)
     private const val SEA_G2P_DICT =
         "https://raw.githubusercontent.com/pnnbao97/sea-g2p/e825173f235d08ea19315b2b279fb11153b44cea/python/sea_g2p/sea_g2p.bin"
 
     /**
-     * Giọng đang được bật cho người dùng: ngoài giọng có sẵn của Android chỉ có Thục Đoan.
-     * Các giọng Piper tạm ẩn; muốn bật lại, thêm id của chúng vào đây (ví dụ "vits-piper-vi_VN-vais1000-medium").
+     * Giọng đang được bật cho người dùng: giọng có sẵn của Android, Thục Đoan bản Nano (nhanh) và
+     * bộ giọng Turbo (chất lượng cao). Các giọng Piper tạm ẩn; muốn bật lại, thêm id của chúng vào đây.
      */
-    private val VISIBLE: Set<String> = setOf(NANO_ID)
+    private val VISIBLE: Set<String> = setOf(NANO_ID, TURBO_ID)
 
     /** Danh sách giọng hiện cho người dùng. */
     val CATALOG: List<VoiceInfo> get() = ALL.filter { it.id in VISIBLE }
@@ -79,13 +83,72 @@ object VoiceManager {
             "Rất nhẹ, có 65 người đọc khác nhau để chọn.", speakers = 65
         ),
         VoiceInfo(
-            NANO_ID, "Thục Đoan",
-            "Giọng nữ miền Nam, phong cách kể chuyện (VieNeu-TTS Nano). Tự đọc số, ngày tháng và từ tiếng Anh. " +
-                "Nặng: tải khoảng 345 MB và cần máy khá mạnh.",
+            NANO_ID, "Thục Đoan · bản Nhanh (Nano)",
+            "Giọng nữ miền Nam, kể chuyện (VieNeu-TTS Nano). Đọc ngay từng câu, hợp với mọi máy khá. " +
+                "Tự đọc số, ngày tháng và từ tiếng Anh. Tải khoảng 345 MB.",
             // Tệp giọng đóng sẵn còn có Adam (1) và Ái Hân (2); hiện chỉ bật Thục Đoan (0)
             speakers = 1, kind = "nano", downloadMb = 345
+        ),
+        VoiceInfo(
+            TURBO_ID, "Giọng chất lượng cao (Turbo)",
+            "25 giọng VieNeu-TTS Turbo, âm thanh 48 kHz, tự nhiên và trong hơn bản Nhanh; chỉnh được mức diễn cảm, " +
+                "hiểu tiếng cười / thở dài. Cần máy mạnh. Tải khoảng 210 MB (thêm 63 MB nếu chưa có bản Nhanh).",
+            speakers = 25, kind = "turbo", downloadMb = 210,
+            // Thứ tự khớp assets/vieneu-turbo-voices.json (Thục Đoan đầu tiên, rồi giọng miền Nam, Trung, Bắc)
+            speakerNames = listOf(
+            "Thục Đoan (nữ miền Nam, kể chuyện)",
+            "Thùy Dung (nữ miền Nam, tin tức)",
+            "Thái Sơn (nam miền Nam, kể chuyện)",
+            "Minh Triết (nam miền Nam, tin tức)",
+            "Mỹ Duyên (nữ miền Nam, đọc truyện)",
+            "Đức Trí (nam miền Nam, đọc truyện)",
+            "Kim Thanh (nữ miền Nam, đọc truyện)",
+            "Adam (nam miền Nam, tự nhiên)",
+            "Quang Sơn (nam miền Trung, tự nhiên)",
+            "Ngọc Trân (nữ miền Trung, tự nhiên)",
+            "Adam bựa (nam miền Bắc, tự nhiên)",
+            "Trúc Ly (nữ miền Bắc, tự nhiên)",
+            "Thiện Minh (nam miền Bắc, kể chuyện)",
+            "Mai Anh (nữ miền Bắc, tin tức)",
+            "Hải Đăng (nam miền Bắc, tự nhiên)",
+            "Thiền Tâm Đức (nam miền Bắc, kể chuyện)",
+            "Ngọc Huyền (nữ miền Bắc, tự nhiên)",
+            "Minh Đức (nam miền Bắc, tin tức)",
+            "Phạm Tuyên (nam miền Bắc, tự nhiên)",
+            "Xuân Vĩnh (nam miền Bắc, tự nhiên)",
+            "Thanh Bình (nam miền Bắc, kể chuyện)",
+            "Ngọc Linh (nữ miền Bắc, kể chuyện)",
+            "Đoan Trang (nữ miền Bắc, tự nhiên)",
+            "Quỳnh Anh (nữ miền Bắc, đọc truyện)",
+            "Quốc Tuấn (nam miền Bắc, tự nhiên)"
+            )
         )
     )
+
+    private val TURBO_FILES = listOf(
+        VoiceFile("config.json", TURBO_HF + "config.json", 1_000),
+        VoiceFile("tokenizer.json", TURBO_HF + "tokenizer.json", 10_000),
+        VoiceFile("vieneu_prefill.onnx", TURBO_HF + "vieneu_prefill.onnx", 1_090_823),
+        VoiceFile("vieneu_decode_step.onnx", TURBO_HF + "vieneu_decode_step.onnx", 1_062_040),
+        VoiceFile("vieneu_acoustic_cached.onnx", TURBO_HF + "vieneu_acoustic_cached.onnx", 7_207_223),
+        VoiceFile("moss_audio_tokenizer_decode_full.onnx", MOSS_HF + "moss_audio_tokenizer_decode_full.onnx", 681_902),
+        VoiceFile("moss_audio_tokenizer_decode_shared.data", MOSS_HF + "moss_audio_tokenizer_decode_shared.data", 44_198_912),
+        VoiceFile("vieneu_v3_heads.npz", TURBO_HF + "vieneu_v3_heads.npz", 52_219_622),
+        VoiceFile("vieneu_backbone_shared.data", TURBO_HF + "vieneu_backbone_shared.data", 103_891_968)
+    )
+    private val DICT_FILE = VoiceFile(DICT, SEA_G2P_DICT, 62_830_000)
+
+    /** Từ điển phát âm dùng chung cho Nano và Turbo: tìm trong thư mục Turbo trước, rồi Nano. */
+    private fun dictOk(f: File) = f.length() > DICT_FILE.approx / 2
+    fun turboDict(ctx: Context): File =
+        listOf(File(File(root(ctx), TURBO_ID), DICT), File(File(root(ctx), NANO_ID), DICT)).firstOrNull { dictOk(it) }
+            ?: File(File(root(ctx), TURBO_ID), DICT)
+
+    /** Thư mục giọng Turbo nếu đã tải đủ tệp (kể cả từ điển dùng chung), ngược lại null. */
+    fun turboDir(ctx: Context): File? {
+        val d = File(root(ctx), TURBO_ID)
+        return if (TURBO_FILES.all { File(d, it.name).length() > it.approx / 2 } && dictOk(turboDict(ctx))) d else null
+    }
 
     private val NANO_FILES = listOf(
         VoiceFile("config.json", NANO_HF + "config.json", 1_000),
@@ -105,7 +168,7 @@ object VoiceManager {
 
     /** Đã có đủ tệp của giọng (chưa chắc đã đọc thử được). */
     private fun hasFiles(ctx: Context, id: String) =
-        if (find(id)?.kind == "nano") nanoDir(ctx) != null else paths(ctx, id) != null
+        when (find(id)?.kind) { "nano" -> nanoDir(ctx) != null; "turbo" -> turboDir(ctx) != null; else -> paths(ctx, id) != null }
 
     private fun url(id: String) = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/$id.tar.bz2"
 
@@ -138,7 +201,14 @@ object VoiceManager {
         return (bytes / 1_048_576).toInt()
     }
 
-    fun delete(ctx: Context, id: String) { File(root(ctx), id).deleteRecursively() }
+    fun delete(ctx: Context, id: String) {
+        // Xoá bản Nano khi Turbo còn dùng chung từ điển phát âm: chuyển từ điển sang thư mục Turbo trước
+        if (id == NANO_ID && File(root(ctx), TURBO_ID).isDirectory) {
+            val src = File(File(root(ctx), NANO_ID), DICT); val dst = File(File(root(ctx), TURBO_ID), DICT)
+            if (dictOk(src) && !dictOk(dst)) src.renameTo(dst)
+        }
+        File(root(ctx), id).deleteRecursively()
+    }
 
     /** Nạp thử giọng; được thì đánh dấu .ok và dọn bản espeak-ng-data thừa trong thư mục giọng. */
     private fun verify(ctx: Context, id: String, p: VoicePaths) {
@@ -155,8 +225,8 @@ object VoiceManager {
      */
     fun download(ctx: Context, id: String, progress: (Long, Long) -> Unit) {
         val info = find(id) ?: throw IOException("Không có giọng $id")
-        if (info.kind == "nano") {
-            try { downloadNano(ctx, progress) }
+        if (info.kind == "nano" || info.kind == "turbo") {
+            try { if (info.kind == "nano") downloadNano(ctx, progress) else downloadTurbo(ctx, progress) }
             catch (e: IOException) { throw e }
             catch (t: Throwable) { throw IOException(t.message ?: t.javaClass.simpleName, t) }
             return
@@ -202,8 +272,39 @@ object VoiceManager {
      */
     private fun downloadNano(ctx: Context, progress: (Long, Long) -> Unit) {
         val dir = File(root(ctx), NANO_ID).apply { mkdirs() }
+        // Đã có từ điển ở thư mục Turbo thì chuyển sang, khỏi tải lại
+        File(File(root(ctx), TURBO_ID), DICT).let { if (dictOk(it) && !dictOk(File(dir, DICT))) it.renameTo(File(dir, DICT)) }
+        downloadFiles(dir, NANO_FILES, progress)
+        val d = nanoDir(ctx) ?: throw IOException("Gói giọng tải về thiếu tệp cần thiết")
+        progress(-1, -1) // đang đọc thử giọng
+        try {
+            val rtf = NanoEngine.selfTest(ctx, d)   // đo ở mức chất lượng cao (16 bước)
+            File(dir, OK_MARK).writeText("%.2f".format(java.util.Locale.US, rtf))
+        } catch (t: Throwable) {
+            throw IOException("Giọng tải về chưa đọc thử được. ${t.message ?: t.javaClass.simpleName}", t)
+        }
+    }
+
+    /** Tải bộ giọng Turbo (~210 MB, thêm từ điển 63 MB nếu chưa có bản Nano). */
+    private fun downloadTurbo(ctx: Context, progress: (Long, Long) -> Unit) {
+        val dir = File(root(ctx), TURBO_ID).apply { mkdirs() }
+        val files = if (dictOk(turboDict(ctx))) TURBO_FILES else TURBO_FILES + DICT_FILE
+        downloadFiles(dir, files, progress)
+        val d = turboDir(ctx) ?: throw IOException("Gói giọng tải về thiếu tệp cần thiết")
+        progress(-1, -1)
+        try {
+            val rtf = TurboEngine.selfTest(ctx, d)
+            File(dir, OK_MARK).writeText("%.2f".format(java.util.Locale.US, rtf))
+        } catch (t: Throwable) {
+            throw IOException("Giọng tải về chưa đọc thử được. ${t.message ?: t.javaClass.simpleName}", t)
+        }
+    }
+
+    /** Tải lần lượt các tệp; tệp đã đủ thì bỏ qua (mất mạng giữa chừng thì lần sau tải tiếp phần còn thiếu). */
+    private fun downloadFiles(dir: File, files: List<VoiceFile>, progress: (Long, Long) -> Unit) {
         File(dir, OK_MARK).delete()
         val free = dir.usableSpace
+        val NANO_FILES = files
         val total = NANO_FILES.sumOf { it.approx }
         val have = NANO_FILES.filter { File(dir, it.name).isFile }.sumOf { it.approx }
         if (free < (total - have) + 60_000_000L)
@@ -238,22 +339,17 @@ object VoiceManager {
             progress(min(done, total - 1), total)
         }
         progress(total, total)
-        val d = nanoDir(ctx) ?: throw IOException("Gói giọng tải về thiếu tệp cần thiết")
-        progress(-1, -1) // đang đọc thử giọng
-        try {
-            val rtf = NanoEngine.selfTest(ctx, d)   // đo ở mức chất lượng cao (16 bước)
-            File(dir, OK_MARK).writeText("%.2f".format(java.util.Locale.US, rtf))
-        } catch (t: Throwable) {
-            throw IOException("Giọng tải về chưa đọc thử được. ${t.message ?: t.javaClass.simpleName}", t)
-        }
     }
 
     /**
      * Tốc độ đo được lúc đọc thử giọng Nano ở mức 16 bước: thời gian tạo / thời lượng âm thanh
      * (dưới 1 là kịp đọc liền mạch). 0 nếu chưa đo.
      */
-    fun nanoSpeed(ctx: Context): Float =
-        try { File(File(root(ctx), NANO_ID), OK_MARK).readText().trim().toFloat().takeIf { it < 100f } ?: 0f } catch (_: Exception) { 0f }
+    fun nanoSpeed(ctx: Context): Float = packSpeed(ctx, NANO_ID)
+
+    /** Tốc độ đo lúc đọc thử của một gói giọng (Nano hoặc Turbo); 0 nếu chưa đo. */
+    fun packSpeed(ctx: Context, id: String): Float =
+        try { File(File(root(ctx), id), OK_MARK).readText().trim().toFloat().takeIf { it < 100f } ?: 0f } catch (_: Exception) { 0f }
 
     /**
      * Số bước lấy mẫu dùng trên máy này: 16 bước (chất lượng cao) nếu máy đủ nhanh để đọc liền mạch,

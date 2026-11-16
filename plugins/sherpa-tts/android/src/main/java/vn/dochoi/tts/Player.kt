@@ -30,6 +30,8 @@ object Player {
     var rate = 1f; private set
     var voiceId = "system"; private set
     var speaker = 0; private set
+    /** Mức diễn cảm của giọng Turbo (temperature): 0,5 đều · 0,8 vừa · 1,0 bay bổng. */
+    @Volatile var turboTemp = 0.8f; private set
     /** Âm lượng giọng đọc 0..1 (nhạc nền có âm lượng riêng, xem Ambient). */
     var voiceVolume = 1f; private set
 
@@ -54,6 +56,7 @@ object Player {
         rate = prefs.getFloat("rate", 1f)
         voiceId = prefs.getString("voice", "system") ?: "system"
         speaker = prefs.getInt("speaker", 0)
+        turboTemp = prefs.getFloat("turboTemp", 0.8f)
         voiceVolume = prefs.getFloat("voiceVolume", 1f)
         Ambient.configure(
             prefs.getString("ambType", "off"), prefs.getFloat("ambVolume", 0.35f),
@@ -93,8 +96,9 @@ object Player {
     fun nextSentence() { main.post { jumpTo(ch, idx + 1) } }
     fun prevSentence() { main.post { jumpTo(ch, (idx - 1).coerceAtLeast(0)) } }
 
-    fun setOptions(newRate: Float?, newVoice: String?, newSpeaker: Int?, newVolume: Float? = null) { main.post {
-        val restart = newRate != null || newVoice != null || newSpeaker != null
+    fun setOptions(newRate: Float?, newVoice: String?, newSpeaker: Int?, newVolume: Float? = null, newExpr: Float? = null) { main.post {
+        newExpr?.let { turboTemp = it.coerceIn(0.3f, 1.2f); prefs.edit().putFloat("turboTemp", turboTemp).apply() }
+        val restart = newRate != null || newVoice != null || newSpeaker != null || newExpr != null
         newRate?.let { rate = it.coerceIn(0.5f, 3f) }
         newVoice?.let { voiceId = it }
         newSpeaker?.let { speaker = it }
@@ -165,8 +169,11 @@ object Player {
         if (engine == null || key != engineKey) {
             engine?.release()
             val nano = if (voiceId == VoiceManager.NANO_ID) VoiceManager.nanoDir(app) else null
-            val paths = if (voiceId == "system" || voiceId == VoiceManager.NANO_ID) null else VoiceManager.paths(app, voiceId)
+            val turbo = if (voiceId == VoiceManager.TURBO_ID) VoiceManager.turboDir(app) else null
+            val paths = if (voiceId == "system" || nano != null || turbo != null || voiceId == VoiceManager.NANO_ID || voiceId == VoiceManager.TURBO_ID) null
+                else VoiceManager.paths(app, voiceId)
             engine = when {
+                turbo != null -> TurboEngine(app, turbo, speaker)
                 nano != null -> NanoEngine(app, nano, speaker)
                 paths != null -> SherpaEngine(app, paths, speaker)
                 else -> SystemEngine(app)

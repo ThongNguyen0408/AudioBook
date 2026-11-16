@@ -59,6 +59,8 @@ export class NativePlayer {
 
   listVoices() { return Sherpa.listVoices(); }
   useVoice(id, speaker = 0) { return Sherpa.setOptions({ voice: id, speaker }); }
+  /** Mức diễn cảm của giọng Turbo: 0,5 đều · 0,8 vừa · 1,0 bay bổng. */
+  setExpressive(v) { return Sherpa.setOptions({ expressive: v }); }
   downloadVoice(id) { return Sherpa.downloadVoice({ id }); }
   deleteVoice(id) { return Sherpa.deleteVoice({ id }); }
   preview(text) { return Sherpa.preview({ text: applyDict(text) }); }

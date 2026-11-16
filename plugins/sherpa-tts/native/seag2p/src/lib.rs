@@ -5,7 +5,7 @@
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 use jni::objects::{JClass, JString};
-use jni::sys::{jlong, jstring};
+use jni::sys::{jboolean, jlong, jstring};
 use jni::JNIEnv;
 
 use sea_g2p_rs::g2p::G2PEngine;
@@ -56,6 +56,7 @@ pub extern "system" fn Java_vn_dochoi_tts_SeaG2p_nativePhonemize<'l>(
     _class: JClass<'l>,
     handle: jlong,
     text: JString<'l>,
+    punc_norm: jboolean,
 ) -> jstring {
     if handle == 0 {
         throw(&mut env, "sea-g2p: chưa nạp từ điển");
@@ -73,8 +74,9 @@ pub extern "system" fn Java_vn_dochoi_tts_SeaG2p_nativePhonemize<'l>(
         if input.trim().is_empty() {
             return String::new();
         }
-        // punc_norm = true: câu luôn kết thúc bằng dấu câu hợp lệ, đúng như lúc huấn luyện mô hình
-        let normalized = h.normalizer.normalize(&input, true);
+        // punc_norm: câu kết thúc bằng dấu câu hợp lệ, đúng như lúc huấn luyện mô hình.
+        // Tắt khi phiên âm từng mảnh giữa các dấu cảm xúc ([cười]…), rồi chốt dấu câu cho cả câu sau.
+        let normalized = h.normalizer.normalize(&input, punc_norm != 0);
         h.engine.phonemize(&normalized)
     }));
     match out {
@@ -97,5 +99,23 @@ pub extern "system" fn Java_vn_dochoi_tts_SeaG2p_nativeClose<'l>(
 ) {
     if handle != 0 {
         drop(unsafe { Box::from_raw(handle as *mut Handle) });
+    }
+}
+
+/// Chốt dấu câu cuối cho cả câu (quy tắc punc_norm của sea-g2p), không cần từ điển.
+#[no_mangle]
+pub extern "system" fn Java_vn_dochoi_tts_SeaG2p_nativePuncNorm<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    text: JString<'l>,
+) -> jstring {
+    let input: String = match env.get_string(&text) {
+        Ok(s) => s.into(),
+        Err(_) => return std::ptr::null_mut(),
+    };
+    let out = catch_unwind(AssertUnwindSafe(|| sea_g2p_rs::punc::apply_punc_norm(&input))).unwrap_or(input);
+    match env.new_string(out) {
+        Ok(js) => js.into_raw(),
+        Err(_) => std::ptr::null_mut(),
     }
 }

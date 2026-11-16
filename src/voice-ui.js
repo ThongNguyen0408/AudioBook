@@ -56,11 +56,23 @@ async function renderVoices() {
       `<button class="btn sm ghost" type="button" data-rm="${v.id}">Xoá (${v.sizeMb} MB)</button>`;
     const names = v.speakerNames || [];
     // Tốc độ đo trên chính máy này lúc đọc thử: dưới 1 là kịp đọc liền mạch
-    const speed = v.installed && v.speed > 0
-      ? `<p class="hint">Trên máy này, ở mức chất lượng cao, tạo 1 giây giọng đọc mất ${v.speed.toFixed(2).replace('.', ',')} giây. ${
+    const sp = v.installed && v.speed > 0 ? v.speed.toFixed(2).replace('.', ',') : '';
+    const speed = !sp ? '' : v.kind === 'turbo'
+      ? `<p class="hint">Trên máy này, tạo 1 giây giọng đọc mất ${sp} giây. ${
+          v.speed <= 0.85 ? 'Máy đủ nhanh để đọc liền mạch.'
+          : v.speed <= 1.1 ? 'Sát ngưỡng: thỉnh thoảng có thể ngắt nhẹ giữa các câu.'
+          : 'Máy này chưa đủ nhanh cho giọng Turbo, sẽ bị ngắt giữa các câu. Nên dùng bản Nhanh (Nano).'}</p>`
+      : `<p class="hint">Trên máy này, ở mức chất lượng cao, tạo 1 giây giọng đọc mất ${sp} giây. ${
           v.speed <= 0.85 ? 'Máy đủ nhanh: app dùng mức chất lượng cao.'
           : v.speed <= 1.7 ? 'Chưa đủ nhanh để đọc liền mạch, nên app dùng mức nhanh (chất lượng giảm nhẹ).'
-          : 'Máy này chậm với giọng này: dù dùng mức nhanh vẫn có thể bị ngắt giữa các câu.'}</p>` : '';
+          : 'Máy này chậm với giọng này: dù dùng mức nhanh vẫn có thể bị ngắt giữa các câu.'}</p>`;
+    // Mức diễn cảm (chỉ giọng Turbo): 0,5 đều · 0,8 vừa · 1,0 bay bổng
+    const ex = r.expressive ?? 0.8;
+    const expr = sel && v.kind === 'turbo'
+      ? `<span class="lbl">Mức diễn cảm</span>
+         <div class="seg three" id="exprSeg">${[[0.5, 'Đều'], [0.8, 'Vừa'], [1.0, 'Bay bổng']].map(([x, l]) =>
+           `<button type="button" data-expr="${x}" aria-pressed="${Math.abs(ex - x) < 0.05}">${l}</button>`).join('')}</div>
+         <p class="hint">Mức cao lên xuống giọng nhiều hơn. Thêm [cười], [thở dài], [hắng giọng] bằng "Sửa cách đọc" để giọng Turbo cười hay thở dài ở chỗ đó.</p>` : '';
     const speaker = sel && names.length > 1
       ? `<label class="lbl" for="spkSel">Người đọc</label>
          <select id="spkSel">${names.map((n, i) => `<option value="${i}"${i === r.speaker ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`
@@ -75,11 +87,16 @@ async function renderVoices() {
       ${!d && v.repairable && !lastErr[v.id] ? '<p class="hint">Giọng đã tải nhưng chưa dùng được. Bấm “Sửa giọng” để kiểm tra lại (không cần tải lại).</p>' : ''}
       ${speed}
       ${speaker}
+      ${expr}
       <div class="vbtns">${btns}</div></div>`;
   }).join('')}</div>
   <div class="vbtns" style="margin-top:4px"><button class="btn sm" type="button" data-preview><svg class="ic"><use href="#i-play"/></svg>Nghe thử</button></div>`;
 
   $('#spkSel')?.addEventListener('change', e => player.useVoice(r.current, +e.target.value));
+  $('#exprSeg')?.addEventListener('click', async e => {
+    const b = e.target.closest('[data-expr]'); if (!b) return;
+    await player.setExpressive?.(+b.dataset.expr); renderVoices();
+  });
   const spk = $('#spkIn');
   if (spk) {
     spk.addEventListener('input', e => { $('#spkOut').textContent = e.target.value; });

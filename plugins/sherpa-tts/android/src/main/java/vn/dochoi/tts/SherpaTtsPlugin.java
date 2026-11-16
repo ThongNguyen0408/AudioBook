@@ -80,7 +80,7 @@ public class SherpaTtsPlugin extends Plugin {
 
     @PluginMethod
     public void setOptions(PluginCall call) {
-        Player.INSTANCE.setOptions(call.getFloat("rate"), call.getString("voice"), call.getInt("speaker"), call.getFloat("volume"));
+        Player.INSTANCE.setOptions(call.getFloat("rate"), call.getString("voice"), call.getInt("speaker"), call.getFloat("volume"), call.getFloat("expressive"));
         call.resolve();
     }
 
@@ -152,7 +152,8 @@ public class SherpaTtsPlugin extends Plugin {
                 o.put("speakers", v.getSpeakers());
                 o.put("speakerNames", new JSONArray(v.getSpeakerNames()));
                 o.put("downloadMb", v.getDownloadMb());
-                if (installed && "nano".equals(v.getKind())) o.put("speed", VoiceManager.INSTANCE.nanoSpeed(getContext()));
+                o.put("kind", v.getKind());
+                if (installed && ("nano".equals(v.getKind()) || "turbo".equals(v.getKind()))) o.put("speed", VoiceManager.INSTANCE.packSpeed(getContext(), v.getId()));
                 o.put("sizeMb", installed ? VoiceManager.INSTANCE.sizeMb(getContext(), v.getId()) : 0);
                 voices.put(o);
             }
@@ -160,6 +161,7 @@ public class SherpaTtsPlugin extends Plugin {
             res.put("voices", voices);
             res.put("current", Player.INSTANCE.getVoiceId());
             res.put("speaker", Player.INSTANCE.getSpeaker());
+            res.put("expressive", Player.INSTANCE.getTurboTemp());
             call.resolve(res);
         });
     }

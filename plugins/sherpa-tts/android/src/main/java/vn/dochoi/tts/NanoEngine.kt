@@ -196,7 +196,7 @@ class NanoModel(ctx: Context, dir: File) {
                 sDec.run(mapOf("x" to tX)).use { r -> toArray((r.get(0) as OnnxTensor).floatBuffer) }
             }
             for (k in wav.indices) wav[k] = wav[k].coerceIn(-1f, 1f)
-            return trimAndFade(wav)
+            return trimAndFade(wav, SAMPLE_RATE)
         } finally {
             textOut.close()
             tIds.close(); tStyle.close(); tSpk.close(); tMask.close()
@@ -215,9 +215,9 @@ class NanoModel(ctx: Context, dir: File) {
         private const val MAX_CHUNK_SECONDS = 15.0
 
         /** Cắt khoảng lặng mô hình tự sinh ở hai đầu (giữ 0,04 giây) rồi làm mượt hai mép 0,015 giây. */
-        fun trimAndFade(wav: FloatArray): FloatArray {
+        fun trimAndFade(wav: FloatArray, sr: Int = SAMPLE_RATE): FloatArray {
             if (wav.isEmpty()) return wav
-            val win = SAMPLE_RATE / 100
+            val win = sr / 100
             val nWin = wav.size / win
             var lead = wav.size; var tail = 0
             if (nWin > 0) {
@@ -230,12 +230,12 @@ class NanoModel(ctx: Context, dir: File) {
                 }
                 if (first >= 0) { lead = first * win; tail = wav.size - (last + 1) * win }
             }
-            val keep = (0.04 * SAMPLE_RATE).toInt()
+            val keep = (0.04 * sr).toInt()
             val a = max(0, lead - keep)
             val b = wav.size - max(0, tail - keep)
             if (b <= a) return FloatArray(0)
             val out = wav.copyOfRange(a, b)
-            val n = min((0.015 * SAMPLE_RATE).toInt(), out.size / 2)
+            val n = min((0.015 * sr).toInt(), out.size / 2)
             for (i in 0 until n) {
                 val ramp = (0.5 - 0.5 * cos(PI * i / max(1, n - 1))).toFloat()
                 out[i] *= ramp
@@ -299,8 +299,9 @@ class NanoEngine(private val ctx: Context, private val dir: File, private val sp
          * Chia câu dài thành các đoạn ngắn ở dấu phẩy/chấm phẩy: mô hình chỉ học các đoạn dưới 15 giây,
          * câu dài hơn sẽ bị đọc dồn hoặc sai.
          */
-        fun pieces(text: String): List<String> {
-            if (text.length <= MAX_PIECE + 20) return listOf(text)
+        fun pieces(text: String, maxPiece: Int = MAX_PIECE): List<String> {
+            val lim = maxPiece
+            if (text.length <= lim + 20) return listOf(text)
             val parts = text.split(Regex("(?<=[,;:.!?…–—])\\s+"))
             val out = ArrayList<String>()
             var cur = StringBuilder()
@@ -308,11 +309,11 @@ class NanoEngine(private val ctx: Context, private val dir: File, private val sp
             for (p in parts) {
                 var rest = p
                 // Một vế vẫn quá dài (không có dấu câu): cắt ở khoảng trắng
-                while (rest.length > MAX_PIECE + 40) {
-                    val cut = rest.lastIndexOf(' ', MAX_PIECE).let { if (it < 40) MAX_PIECE else it }
+                while (rest.length > lim + 40) {
+                    val cut = rest.lastIndexOf(' ', lim).let { if (it < 40) lim else it }
                     flush(); out.add(rest.substring(0, cut).trim()); rest = rest.substring(cut).trim()
                 }
-                if (cur.isNotEmpty() && cur.length + rest.length + 1 > MAX_PIECE) flush()
+                if (cur.isNotEmpty() && cur.length + rest.length + 1 > lim) flush()
                 if (cur.isNotEmpty()) cur.append(' ')
                 cur.append(rest)
             }
