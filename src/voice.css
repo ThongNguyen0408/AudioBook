@@ -146,3 +146,9 @@
 .amb-track .iconbtn.armed{color:var(--accent)}
 .amb-add{display:flex;align-items:center;justify-content:center;gap:8px;border:1px dashed var(--line);background:none;border-radius:14px;padding:11px;color:var(--fg);font-size:14px;font-weight:600}
 .amb-add .ic{width:18px;height:18px}
+/* Tên bản nhạc dài không được đẩy rộng cả bảng cài đặt */
+#ambField > *{min-width:0}
+.amb-user,.amb-track{min-width:0;max-width:100%}
+.amb-pick{overflow:hidden}
+.amb-pick span{flex:1}
+.amb-track .iconbtn{flex:none}
