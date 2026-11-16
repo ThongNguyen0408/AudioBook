@@ -71,6 +71,13 @@ export class WebPlayer {
     const u = new SpeechSynthesisUtterance(applyDict(text));
     const v = this.currentVoice(); if (v) { u.voice = v; u.lang = v.lang; }
     u.rate = this.rate; u.volume = this.volume; this.syn.speak(u);
+    return u;
+  }
+  /** Đọc thử và chờ đọc xong (tối đa maxMs). */
+  async previewWait(text, maxMs = 60000) {
+    const u = await this.preview(text);
+    if (!u) return;
+    await new Promise(res => { const t = setTimeout(res, maxMs); u.onend = u.onerror = () => { clearTimeout(t); res(); }; });
   }
 
   speak() {

@@ -8,6 +8,8 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 
+import android.content.Intent;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -41,7 +43,43 @@ public class SherpaTtsPlugin extends Plugin {
             notifyListeners(event, data);
             return Unit.INSTANCE;
         });
+        // App được mở bằng "Chia sẻ" từ app khác (Chrome, Zalo…): giữ lại chữ/đường link để JS lấy
+        keepShared(getActivity() != null ? getActivity().getIntent() : null);
     }
+
+    /* ---------------- Nhận "Chia sẻ" từ app khác ---------------- */
+    private String sharedText = null, sharedSubject = null;
+
+    private boolean keepShared(Intent it) {
+        if (it == null || !Intent.ACTION_SEND.equals(it.getAction())) return false;
+        String t = it.getStringExtra(Intent.EXTRA_TEXT);
+        if (t == null || t.trim().isEmpty()) return false;
+        sharedText = t;
+        sharedSubject = it.getStringExtra(Intent.EXTRA_SUBJECT);
+        // Đánh dấu đã đọc để xoay màn hình / mở lại app không nhận lại lần nữa
+        it.setAction(Intent.ACTION_MAIN);
+        return true;
+    }
+
+    private JSObject popShared() {
+        JSObject o = new JSObject();
+        if (sharedText != null) {
+            o.put("text", sharedText);
+            o.put("subject", sharedSubject == null ? "" : sharedSubject);
+        }
+        sharedText = null; sharedSubject = null;
+        return o;
+    }
+
+    @Override
+    protected void handleOnNewIntent(Intent intent) {
+        super.handleOnNewIntent(intent);
+        if (keepShared(intent)) notifyListeners("shared", popShared());
+    }
+
+    /** JS gọi lúc khởi động: có nội dung được chia sẻ vào lúc mở app không. */
+    @PluginMethod
+    public void takeShared(PluginCall call) { call.resolve(popShared()); }
 
     @PluginMethod
     public void loadBook(PluginCall call) {

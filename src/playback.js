@@ -14,7 +14,11 @@ export function init() {
     },
     onState(playing) { R.playing = playing; app.setPlayIcon(); },
     onPrep(e) { R.tts = e; app.setPlayIcon(); },
-    onEnded() { toast('Bạn đã nghe hết cuốn sách.'); },
+    async onEnded() {
+      // Bài trong hàng "Nghe sau" (books-studio.js): tự đánh dấu xong và phát bài tiếp theo
+      if (await app.onBookEnded?.(R.meta?.id)) return;
+      toast('Bạn đã nghe hết cuốn sách.');
+    },
     onSleep() { app.setSleep(null, false); toast('Hẹn giờ: đã tạm dừng'); },
     onError(msg) { toast(msg || 'Có lỗi khi đọc', true); },
     onWord(idx, ci, cl) { app.markWord(idx, ci, cl); },

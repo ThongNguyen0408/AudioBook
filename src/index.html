@@ -48,6 +48,8 @@
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4.5h-4.5"/></symbol>
   <symbol id="i-book-open" viewBox="0 0 24 24"><path d="M3 5.5c3-1 6-.8 9 1.2 3-2 6-2.2 9-1.2V19c-3-1-6-.8-9 1.2-3-2-6-2.2-9-1.2zM12 6.7v13.5"/></symbol>
   <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></symbol>
+  <symbol id="i-broom" viewBox="0 0 24 24"><path d="M14 3l-3.5 7M6 12h9l2 9H4zM9 21l.5-4M13 21l-.3-4"/></symbol>
   <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></symbol>
   <symbol id="i-lh-s" viewBox="0 0 24 24"><path d="M5 9h14M5 12h14M5 15h14"/></symbol>
   <symbol id="i-lh-l" viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h14"/></symbol>
@@ -155,31 +157,76 @@
         <div id="grid" class="grid"></div>
       </section>
 
-      <!-- Phòng thu: dán/gõ chữ rồi nghe ngay -->
+      <!-- Phòng thu: dán chữ / link bài báo, hàng "Nghe sau", sửa cách đọc, so sánh giọng -->
       <section class="page" id="pgStudio" data-page="studio" hidden>
         <header class="page-head"><h1>Phòng thu</h1></header>
-        <p class="lead">Dán hoặc gõ một đoạn chữ, AudioBook đọc ngay bằng giọng bạn đang chọn.</p>
+        <p class="lead">Dán chữ hoặc đường link bài báo, AudioBook lấy phần nội dung và đọc cho bạn. Ở Chrome, Zalo… bấm <b>Chia sẻ</b> rồi chọn <b>AudioBook</b> cũng được.</p>
         <form class="studio" id="studioForm" autocomplete="off">
           <label class="sr" for="stTitle">Tên bản đọc</label>
           <input type="text" id="stTitle" placeholder="Tên (không bắt buộc)">
           <label class="sr" for="stText">Nội dung</label>
-          <textarea id="stText" placeholder="Dán chữ vào đây. Dòng bắt đầu bằng “Chương 1”, “Chương 2”… sẽ tự tách thành mục."></textarea>
-          <div class="studio-foot">
+          <textarea id="stText" placeholder="Dán chữ hoặc đường link vào đây. Dòng bắt đầu bằng “Chương 1”, “Chương 2”… sẽ tự tách thành mục."></textarea>
+          <div class="st-link" id="stLink" hidden><svg class="ic st"><use href="#i-link"/></svg><span><b></b><small></small></span></div>
+          <div class="studio-tools">
+            <button class="btn sm" type="button" id="stPaste"><svg class="ic"><use href="#i-paste"/></svg>Dán</button>
+            <button class="btn sm" type="button" id="stClean" disabled><svg class="ic st"><use href="#i-broom"/></svg>Dọn chữ</button>
+            <button class="btn sm" type="button" id="stPrevBtn" aria-pressed="false" aria-controls="stPreview" disabled><svg class="ic"><use href="#i-list"/></svg>Xem mục</button>
             <span id="stCount">Chưa có chữ</span>
-            <div class="studio-btns">
-              <button class="btn" type="button" id="stPaste"><svg class="ic"><use href="#i-paste"/></svg>Dán</button>
-              <button class="btn primary" type="submit"><svg class="ic"><use href="#i-play"/></svg>Nghe ngay</button>
-            </div>
+          </div>
+          <div class="st-preview" id="stPreview" hidden></div>
+          <div class="studio-foot">
+            <button class="btn" type="button" id="stLater"><svg class="ic"><use href="#i-plus"/></svg>Nghe sau</button>
+            <button class="btn primary" type="submit"><svg class="ic"><use href="#i-play"/></svg>Nghe ngay</button>
           </div>
         </form>
         <div class="voice-card">
           <div id="voiceNote" class="voice-note"></div>
           <button class="btn" type="button" id="stVoice"><svg class="ic st"><use href="#i-wave-st"/></svg>Đổi giọng</button>
         </div>
-        <section class="sec" id="secStudioList" hidden>
-          <div class="sec-h"><h2>Đã tạo ở phòng thu</h2></div>
-          <div class="rows" id="studioList"></div>
+
+        <!-- [TÍNH NĂNG SÁCH] bắt đầu: hàng "Nghe sau" -->
+        <section class="sec" id="secLater">
+          <div class="sec-h"><h2>Nghe sau <span class="sec-n" id="laterN"></span></h2>
+            <button class="btn sm primary" type="button" id="laterPlay" hidden><svg class="ic"><use href="#i-play"/></svg>Nghe hết</button></div>
+          <label class="toggle" for="laterAuto">Tự phát bài tiếp theo <input type="checkbox" id="laterAuto"></label>
+          <div class="rows" id="laterList"></div>
+          <p class="hint" id="laterEmpty">Bài báo, đoạn chữ bạn dán hay chia sẻ vào sẽ nằm ở đây. Nghe xong tự đánh dấu.</p>
+          <button class="btn sm ghost" type="button" id="laterClear" hidden>Bỏ các bài đã nghe khỏi hàng</button>
         </section>
+        <!-- [TÍNH NĂNG SÁCH] kết thúc -->
+
+        <!-- [GIỌNG ĐỌC] bắt đầu: sửa cách đọc, so sánh giọng -->
+        <section class="sec" id="secDict">
+          <div class="sec-h"><h2>Sửa cách đọc <span class="sec-n" id="vdCount"></span></h2></div>
+          <p class="hint">Dạy giọng đọc cách đọc tên riêng hay chữ viết tắt. Chỉ đổi lúc đọc, chữ trên màn hình giữ nguyên.</p>
+          <form class="vd-form" id="vdForm" autocomplete="off">
+            <label class="sr" for="vdFrom">Chữ trong sách</label>
+            <input type="text" id="vdFrom" placeholder="Chữ gốc, vd: Tru Tiên">
+            <label class="sr" for="vdTo">Đọc thành</label>
+            <input type="text" id="vdTo" placeholder="Đọc là, vd: Chu Tiên">
+            <button class="btn sm primary" type="submit">Thêm</button>
+          </form>
+          <div class="vbtns">
+            <button class="btn sm" type="button" id="vdTest"><svg class="ic"><use href="#i-play"/></svg>Nghe thử</button>
+          </div>
+          <div id="vdSuggest" hidden></div>
+          <label class="search vd-search" for="vdSearch" hidden><svg class="ic"><use href="#i-search"/></svg><input id="vdSearch" type="search" placeholder="Tìm trong từ điển" autocomplete="off"></label>
+          <ul class="vd-list" id="vdList"></ul>
+          <div class="vbtns">
+            <button class="btn sm ghost" type="button" id="vdMore" hidden></button>
+            <button class="btn sm ghost" type="button" id="vdReset">Thêm lại mục mặc định</button>
+          </div>
+        </section>
+        <section class="sec" id="secCompare" hidden>
+          <div class="sec-h"><h2>So sánh giọng</h2></div>
+          <p class="hint">Chọn tối đa 3 giọng, nghe cùng một câu lần lượt rồi chọn giọng ưng ý.</p>
+          <label class="sr" for="vcText">Câu nghe thử</label>
+          <textarea id="vcText" class="vc-text" rows="2"></textarea>
+          <div class="vbtns"><button class="btn sm ghost" type="button" id="vcCur" hidden>Lấy câu đang đọc</button></div>
+          <div class="vc-voices" id="vcVoices"></div>
+          <button class="btn primary vc-play" type="button" id="vcPlay"><svg class="ic"><use href="#i-play"/></svg>Nghe lần lượt</button>
+        </section>
+        <!-- [GIỌNG ĐỌC] kết thúc -->
       </section>
 
       <!-- Kho sách (mở từ "Kho sách ›") -->
@@ -336,20 +383,9 @@
       <p class="hint">Âm thanh nền được tạo ngay trên máy, không cần mạng. Nhạc nền tự dừng khi bạn tạm dừng đọc.</p>
     </div>
     <div class="field" id="vdField">
-      <span class="lbl">Sửa cách đọc <span class="vd-count" id="vdCount"></span></span>
-      <p class="hint">Dạy giọng đọc cách đọc tên riêng hay chữ viết tắt. Chỉ đổi lúc đọc, chữ trên màn hình giữ nguyên.</p>
-      <form class="vd-form" id="vdForm" autocomplete="off">
-        <label class="sr" for="vdFrom">Chữ trong sách</label>
-        <input type="text" id="vdFrom" placeholder="Chữ gốc, vd: Tru Tiên">
-        <label class="sr" for="vdTo">Đọc thành</label>
-        <input type="text" id="vdTo" placeholder="Đọc là, vd: Chu Tiên">
-        <button class="btn sm primary" type="submit">Thêm</button>
-      </form>
-      <ul class="vd-list" id="vdList"></ul>
-      <div class="vbtns">
-        <button class="btn sm" type="button" id="vdTest"><svg class="ic"><use href="#i-play"/></svg>Nghe thử</button>
-        <button class="btn sm ghost" type="button" id="vdReset">Thêm lại mục mặc định</button>
-      </div>
+      <span class="lbl">Sửa cách đọc</span>
+      <p class="hint">Dạy giọng đọc cách đọc tên riêng, chữ viết tắt. Đã chuyển sang Phòng thu.</p>
+      <button class="btn sm" type="button" id="vdGo"><svg class="ic"><use href="#i-edit"/></svg>Mở từ điển cách đọc</button>
     </div>
     <!-- [GIỌNG ĐỌC] kết thúc -->
     <div class="field disp set-preview" id="setPreview" aria-hidden="true">

@@ -105,6 +105,7 @@ function goPage(name) {
   window.scrollTo(0, scrollMem[name] || 0);
   if (name === 'catalog') renderCatalogPage();
   if (name === 'stats') app.stats?.renderPage?.();
+  if (name === 'studio') { app.renderCompare?.(); app.renderDict?.(); }
 }
 /** Nút Back Android: về Trang chủ nếu đang ở trang khác. Trả về true nếu đã xử lý. */
 function pageBack() { if (page === 'home') return false; goPage('home'); return true; }
@@ -128,7 +129,7 @@ async function renderLibrary() {
   app.shelves?.prune(raw.map(b => b.id)); // bỏ khỏi kệ những cuốn đã bị xoá
   renderHome(allBooks);
   renderShelf(allBooks);
-  renderStudioList(allBooks);
+  app.renderStudio?.(allBooks); // hàng "Nghe sau" (vùng TÍNH NĂNG SÁCH)
   renderMini();
   renderCatalogRows();
   if (page === 'catalog') renderCatalogPage();
@@ -480,20 +481,6 @@ function editSheet(id) {
   });
 }
 
-/* ---------- Phòng thu ---------- */
-function renderStudioList(all) {
-  const list = all.filter(b => b.format === 'VĂN BẢN' && !b.sample).sort((a, b) => b.added - a.added).slice(0, 8);
-  $('#secStudioList').hidden = !list.length;
-  $('#studioList').innerHTML = list.map(m => `<button class="row-item" type="button" data-open="${m.id}">
-      ${coverArt(m, 'sm')}<span class="row-b"><b>${esc(m.title)}</b><small>${ago(m.added)} · ${m.lastOpened ? pctOf(m) + '%' : 'chưa mở'}</small></span>
-      <svg class="ic st"><use href="#i-chev"/></svg></button>`).join('');
-}
-function studioCount() {
-  const t = $('#stText').value.trim();
-  const w = t ? t.split(/\s+/).length : 0;
-  $('#stCount').textContent = w ? `${w.toLocaleString('vi-VN')} chữ · ~${Math.max(1, Math.round(w / 160))} phút nghe` : 'Chưa có chữ';
-}
-
 /* ---------- Nút nghe nhanh (mini player) ---------- */
 let heroT;
 function miniBook() {
@@ -736,22 +723,10 @@ export function init() {
   document.addEventListener('click', e => { if (e.target.closest('[data-catcfg]')) app.openCatalog?.(); });
   $('#miniBtn').addEventListener('click', () => { const id = $('#miniBtn').dataset.id; if (id) app.openBook(id); });
 
-  // Phòng thu: chuyển nội dung sang biểu mẫu dán chữ (#pasteForm, do books.js xử lý) để tạo sách và mở ngay
-  $('#stText').addEventListener('input', studioCount);
-  $('#stPaste').addEventListener('click', async () => {
-    try {
-      const t = await navigator.clipboard.readText();
-      if (!t) throw 0;
-      const ta = $('#stText'); ta.value = (ta.value ? ta.value + '\n\n' : '') + t; studioCount();
-    } catch { toast('Không đọc được bộ nhớ tạm. Hãy nhấn giữ trong ô chữ rồi chọn Dán.'); $('#stText').focus(); }
-  });
-  $('#studioForm').addEventListener('submit', e => {
-    e.preventDefault();
-    const text = $('#stText').value.trim();
-    if (!text) { toast('Hãy dán hoặc gõ nội dung trước đã.', true); $('#stText').focus(); return; }
-    $('#pasteText').value = text; $('#pasteTitle').value = $('#stTitle').value.trim();
-    $('#pasteForm').requestSubmit();
-    $('#stText').value = ''; $('#stTitle').value = ''; studioCount();
+  // Phòng thu: biểu mẫu và hàng "Nghe sau" do books-studio.js xử lý. Nút trong Cài đặt mở từ điển cách đọc.
+  $('#vdGo')?.addEventListener('click', () => {
+    app.closePanels?.(); goPage('studio');
+    requestAnimationFrame(() => $('#secDict')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   });
 
   // Bấm trong khung chính (chạy trước trình xử lý data-open chung trên document)

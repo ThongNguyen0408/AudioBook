@@ -6,6 +6,7 @@ import { esc } from './text.js';
 import { isNative } from './player-native.js';
 import * as ambient from './voice-ambient.js';
 import * as dict from './voice-dict.js';
+import * as compare from './voice-compare.js';
 
 const dlState = {};
 const lastErr = {};
@@ -146,9 +147,10 @@ export function init() {
   app.renderVoiceNote = renderVoiceNote;
   app.renderVoices = renderVoices;            // gọi khi mở ngăn Cài đặt
   app.updateDownload = updateDownload;
-  app.onVoicesChanged = () => { if (!$('#setDrawer').hidden) renderVoices(); };
+  app.onVoicesChanged = () => { if (!$('#setDrawer').hidden) renderVoices(); if (!$('#pgStudio').hidden) app.renderCompare?.(); };
   $('#voiceBox').addEventListener('click', onVoiceClick);
   // Nhạc nền + Sửa cách đọc (khối [GIỌNG ĐỌC] trong ngăn Cài đặt)
   ambient.init();
   dict.init();
+  compare.init();
 }

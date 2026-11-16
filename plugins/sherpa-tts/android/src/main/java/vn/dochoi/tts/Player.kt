@@ -137,7 +137,9 @@ object Player {
     fun preview(text: String) { main.post {
         if (playing) pauseNow()
         gen++
-        engine().speak(text, rate, gen, {}, { msg -> main.post { emitError(msg) } })
+        // Báo cho giao diện khi đọc thử xong (dùng để so sánh nhiều giọng lần lượt)
+        engine().speak(text, rate, gen, { main.post { emit("previewDone", JSObject()) } },
+            { msg -> main.post { emitError(msg); emit("previewDone", JSObject()) } })
     } }
 
     fun savedPosition(id: String): Pair<Int, Int>? {

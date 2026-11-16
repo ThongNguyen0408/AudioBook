@@ -59,6 +59,27 @@ if (!g.includes(MARK)) {
   }
 }
 
+// 5) Nhận "Chia sẻ" từ app khác (Chrome, Zalo…): đường link hoặc đoạn chữ sẽ vào hàng "Nghe sau"
+{
+  const mf = 'android/app/src/main/AndroidManifest.xml';
+  if (fs.existsSync(mf)) {
+    let m = fs.readFileSync(mf, 'utf8');
+    if (!m.includes('android.intent.action.SEND')) {
+      const filter = `
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>`;
+      // Đặt ngay sau intent-filter MAIN/LAUNCHER của MainActivity
+      m = m.replace(/(<category android:name="android\.intent\.category\.LAUNCHER"\s*\/>\s*<\/intent-filter>)/, `$1${filter}`);
+      if (!m.includes('android.intent.action.SEND')) { console.error('Không thêm được mục nhận Chia sẻ vào', mf); process.exit(1); }
+      fs.writeFileSync(mf, m);
+      console.log('Đã thêm mục nhận Chia sẻ vào', mf);
+    }
+  }
+}
+
 // Kiểm tra plugin đã được Capacitor nhận chưa
 const pj = 'android/app/src/main/assets/capacitor.plugins.json';
 if (fs.existsSync(pj)) {

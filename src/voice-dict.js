@@ -3,7 +3,7 @@
 // Không phân biệt hoa thường, chỉ thay nguyên từ (không thay khi nằm giữa một từ khác).
 // Lưu trong localStorage (khoá dh:voice.dict). Lần đầu dùng sẽ có sẵn một số chữ viết tắt phổ biến.
 
-import { app } from './core.js';
+import { app, R } from './core.js';
 import { LS } from './store.js';
 import { $, toast } from './ui.js';
 import { esc } from './text.js';
@@ -83,17 +83,54 @@ export function applyDict(text) {
   return text.replace(re, m => map.get(lower(m)) ?? m);
 }
 
-/* ---------------- Giao diện trong ngăn Cài đặt ---------------- */
+/* ---------------- Giao diện (khối "Sửa cách đọc" ở Phòng thu) ---------------- */
+
+const view = { q: '', all: false };
+const SHOW = 8;
+const foldVi = x => lower(x).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');
 
 function render() {
   if (!entries) load();
   const list = $('#vdList');
   if (!list) return;
   $('#vdCount').textContent = entries.length ? `${entries.length} mục` : '';
-  list.innerHTML = entries.length
-    ? entries.map((e, i) => `<li><span class="vd-from">${esc(e.from)}</span><span class="vd-arrow" aria-hidden="true">→</span><span class="vd-to">${esc(e.to)}</span>
+  const q = foldVi(view.q.trim());
+  const hit = entries.map((e, i) => [e, i]).filter(([e]) => !q || foldVi(e.from + ' ' + e.to).includes(q));
+  const shown = q || view.all ? hit : hit.slice(0, SHOW);
+  $('#vdSearch').closest('label').hidden = entries.length <= SHOW;
+  list.innerHTML = shown.length
+    ? shown.map(([e, i]) => `<li><button type="button" class="vd-pair" data-vdedit="${i}" aria-label="Sửa ${esc(e.from)}"><span class="vd-from">${esc(e.from)}</span><span class="vd-arrow" aria-hidden="true">→</span><span class="vd-to">${esc(e.to)}</span></button>
+        <button type="button" class="iconbtn" data-vdplay="${i}" aria-label="Nghe thử ${esc(e.from)}"><svg class="ic"><use href="#i-play"/></svg></button>
         <button type="button" class="iconbtn vd-rm" data-i="${i}" aria-label="Xoá ${esc(e.from)}"><svg class="ic"><use href="#i-close"/></svg></button></li>`).join('')
-    : '<li class="vd-empty">Chưa có mục nào.</li>';
+    : `<li class="vd-empty">${q ? 'Không thấy mục nào.' : 'Chưa có mục nào.'}</li>`;
+  const more = $('#vdMore');
+  more.hidden = !!q || hit.length <= SHOW;
+  more.textContent = view.all ? 'Thu gọn' : `Xem tất cả ${hit.length} mục`;
+  renderSuggest();
+}
+
+/**
+ * Gợi ý: chữ viết tắt viết hoa (2–6 chữ cái) lặp lại nhiều lần trong cuốn đang mở mà chưa có trong từ điển.
+ * Giọng đọc hay đánh vần hoặc đọc sai những chữ này.
+ */
+function renderSuggest() {
+  const box = $('#vdSuggest'); if (!box) return;
+  const ch = R.content?.chapters;
+  if (!ch?.length) { box.hidden = true; return; }
+  const cnt = new Map();
+  const re = /(?<![\p{L}\p{N}])[A-ZĐ]{2,6}(?![\p{L}\p{N}])/gu;
+  let budget = 400000;
+  for (const c of ch) for (const p of c.paras) {
+    if ((budget -= p.length) < 0) break;
+    for (const m of p.matchAll(re)) cnt.set(m[0], (cnt.get(m[0]) || 0) + 1);
+  }
+  const skip = /^(I|II|III|IV|V|VI|VII|VIII|IX|X|XI|XII|XX|OK|TV|PC)$/;
+  const list = [...cnt].filter(([w, n]) => n >= 2 && !skip.test(w) && !map.has(lower(w)))
+    .sort((a, b) => b[1] - a[1]).slice(0, 8);
+  box.hidden = !list.length;
+  if (!list.length) return;
+  box.innerHTML = `<span class="lbl">Gợi ý từ “${esc(R.meta?.title || 'sách đang mở')}”</span>
+    <div class="vd-chips">${list.map(([w, n]) => `<button type="button" class="chip" data-vdsug="${esc(w)}">${esc(w)}<small>${n}</small></button>`).join('')}</div>`;
 }
 
 function onAdd(ev) {
@@ -109,8 +146,15 @@ function onAdd(ev) {
 }
 
 function onListClick(ev) {
-  const b = ev.target.closest('.vd-rm'); if (!b) return;
-  entries.splice(+b.dataset.i, 1); save(); render();
+  const rm = ev.target.closest('.vd-rm');
+  if (rm) { const e = entries.splice(+rm.dataset.i, 1)[0]; save(); render(); toast(`Đã xoá “${e.from}”`); return; }
+  const play = ev.target.closest('[data-vdplay]');
+  if (play) { const e = entries[+play.dataset.vdplay]; if (e) app.player?.preview?.(e.from); return; }
+  const ed = ev.target.closest('[data-vdedit]');
+  if (ed) {
+    const e = entries[+ed.dataset.vdedit]; if (!e) return;
+    $('#vdFrom').value = e.from; $('#vdTo').value = e.to; $('#vdTo').focus(); $('#vdTo').select();
+  }
 }
 
 function onReset() {
@@ -121,17 +165,25 @@ function onReset() {
   toast(add.length ? `Đã thêm lại ${add.length} mục mặc định` : 'Đã có đủ các mục mặc định');
 }
 
+/** Nghe thử: đọc chữ trong ô "Đọc là" nếu có (để nghe trước khi thêm), không thì đọc chữ gốc qua từ điển. */
 function onTest() {
-  const t = $('#vdFrom').value.trim() || 'Ch. 3: Về TP.HCM, v.v.';
-  app.player?.preview?.(applyDict(t));
+  const to = $('#vdTo').value.trim(), from = $('#vdFrom').value.trim();
+  app.player?.preview?.(to || from || 'Ch. 3: Về TP.HCM, v.v.');
 }
 
 export function init() {
   if (!entries) load();
   app.applyDict = applyDict;
+  app.renderDict = render;
   $('#vdForm')?.addEventListener('submit', onAdd);
   $('#vdList')?.addEventListener('click', onListClick);
   $('#vdReset')?.addEventListener('click', onReset);
   $('#vdTest')?.addEventListener('click', onTest);
+  $('#vdMore')?.addEventListener('click', () => { view.all = !view.all; render(); });
+  $('#vdSearch')?.addEventListener('input', e => { view.q = e.target.value; render(); });
+  $('#vdSuggest')?.addEventListener('click', e => {
+    const b = e.target.closest('[data-vdsug]'); if (!b) return;
+    $('#vdFrom').value = b.dataset.vdsug; $('#vdTo').value = ''; $('#vdTo').focus();
+  });
   render();
 }

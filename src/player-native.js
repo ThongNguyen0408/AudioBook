@@ -68,6 +68,19 @@ export class NativePlayer {
   /** Xoá âm thanh giọng AI đã tạo trước. */
   clearPrepCache() { return Sherpa.clearPrepCache(); }
   preview(text) { return Sherpa.preview({ text: applyDict(text) }); }
+  /** Đọc thử và chờ đọc xong (tối đa maxMs): dùng để so sánh nhiều giọng lần lượt. */
+  previewWait(text, maxMs = 60000) {
+    return new Promise(res => {
+      let h, t;
+      const done = () => { clearTimeout(t); h?.then?.(x => x.remove()); res(); };
+      h = Sherpa.addListener('previewDone', done);
+      t = setTimeout(done, maxMs);
+      Sherpa.preview({ text: applyDict(text) }).catch(done);
+    });
+  }
+  /** Nội dung được "Chia sẻ" vào app lúc mở (chữ hoặc đường link), và báo khi có chia sẻ mới. */
+  takeShared() { return Sherpa.takeShared().catch(() => ({})); }
+  onShared(fn) { Sherpa.addListener('shared', fn); }
 
   /** Nhạc nền: { type, volume (0..1), alone, preview }. */
   setAmbient(o) { return Sherpa.setAmbient(o).catch(() => {}); }
