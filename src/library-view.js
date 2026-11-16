@@ -570,8 +570,11 @@ function paintCatalogRows() {
   $('#picksRow').className = 'hscroll' + (p.length === 1 ? ' one' : '');
   $('#picksRow').innerHTML = p.map(catCard).join('');
   const all = cat.items;
-  $('#storeRow').className = 'hscroll' + (all.length <= 1 ? ' one' : '');
-  $('#storeRow').innerHTML = all.length ? all.slice(0, 10).map(catCard).join('') : catEmpty();
+  // Giống trang Kho sách: hàng bìa nhỏ cuộn ngang, cuối hàng là ô "Xem tất cả"
+  $('#storeRow').className = all.length ? 'crow' : 'hscroll one';
+  $('#storeRow').innerHTML = all.length ? all.slice(0, 10).map(catTile).join('') +
+    (all.length > 3 ? `<button class="ctile ctile-more" type="button" data-go="catalog"><span class="ctile-cv"><span class="more-cv"><svg class="ic st"><use href="#i-chev"/></svg></span></span><b>Xem tất cả</b><small>${all.length} cuốn</small></button>` : '')
+    : catEmpty();
   $('#secStore .sec-link').disabled = !all.length;
 }
 async function renderCatalogRows() {

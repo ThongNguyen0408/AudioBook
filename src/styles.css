@@ -237,6 +237,9 @@ button.cover:hover{transform:translateY(-3px)}
 .ctile-foot{margin-top:auto;padding-top:4px;min-width:0;display:flex}
 .ctile-foot .dl-btn{font-size:13px;max-width:100%}
 .ctile-foot .dl-btn .ic{width:15px;height:15px}
+.ctile-more{border:0;background:none;padding:0;color:inherit;font:inherit}
+.more-cv{display:grid;place-items:center;aspect-ratio:2/3;border-radius:3px 7px 7px 3px;border:2px dashed var(--line);color:var(--muted)}
+.more-cv .ic{width:30px;height:30px}
 
 /* ---------- Thanh điều hướng nổi + nút nghe nhanh ---------- */
 .tabbar{position:fixed;z-index:30;left:0;right:0;bottom:0;display:flex;align-items:center;gap:10px;
