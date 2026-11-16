@@ -3,7 +3,7 @@
 // Thư viện JSZip, pdf.js, mammoth được chép vào www/vendor lúc build (xem build.mjs),
 // nên app đọc tệp được cả khi không có mạng.
 
-import { norm, hash } from './text.js';
+import { norm, hash, cleanTitle } from './text.js';
 
 const LIBS = {
   jszip: 'vendor/jszip.min.js',
@@ -167,7 +167,7 @@ export async function parseEpub(buf, fname) {
       for (const np of tag(d, 'navPoint')) {
         const src = tag(np, 'content')[0]?.getAttribute('src');
         const label = tag(np, 'text')[0]?.textContent;
-        if (src) { const p = resolvePath(nb, src); if (!tocMap[p]) tocMap[p] = norm(label); }
+        if (src) { const p = resolvePath(nb, src); if (!tocMap[p]) tocMap[p] = cleanTitle(norm(label)); }
       }
     }
   } catch {}

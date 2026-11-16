@@ -11,6 +11,7 @@ export function init() {
       if (!R.meta || (bookId && bookId !== R.meta.id)) return;
       if (ch !== R.ch) app.renderChapter(ch, false);
       R.idx = idx; app.mark(idx);
+      if (R.playing) app.onListenPos?.(R.meta.id, ch); // voice-export.js: tự xuất sẵn các chương sắp nghe
     },
     onState(playing) { R.playing = playing; app.setPlayIcon(); },
     onPrep(e) { R.tts = e; app.setPlayIcon(); app.onPrepInfo?.(e); },

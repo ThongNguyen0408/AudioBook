@@ -55,7 +55,19 @@ export const isGeneric = t => /^(Phần|Trang) [\d–-]+( \(\d+\))?$/.test(t);
  *  - flat:  toàn bộ câu theo thứ tự đọc (gửi sang bộ đọc)
  * Chỉ số câu trong `flat` khớp với data-i của thẻ <span> khi hiển thị.
  */
+/**
+ * Một số EPUB để lẫn mã XML trong tên chương (vd "…</text> </docTitle> <navMap> … <text>Mục lục"):
+ * lấy phần chữ sau thẻ cuối cùng, không có thì bỏ hết thẻ.
+ */
+export function cleanTitle(t) {
+  t = t || '';
+  if (!/<\/?[a-z][^<>]*>/i.test(t)) return t;
+  const tail = norm(t.slice(t.lastIndexOf('>') + 1));
+  return tail || norm(t.replace(/<[^<>]*>/g, ' '));
+}
+
 export function prepareChapter(c) {
+  c = { ...c, title: cleanTitle(c.title) };
   let paras = c.paras;
   if (paras[0] && norm(paras[0]).toLowerCase() === c.title.toLowerCase()) paras = paras.slice(1);
   const speakTitle = !isGeneric(c.title);

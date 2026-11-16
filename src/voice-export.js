@@ -71,6 +71,7 @@ async function exportDialog(id) {
     const v = D.voice.split(':');
     return D.have && D.have.voiceId === v[0] && (D.have.speaker || 0) === +v[1] ? new Set(D.have.chapters.map(c => c.ch)) : new Set();
   };
+  const A = autoGet(id);
   // Cách chọn: next = từ chỗ đang nghe (chọn nhanh) · range = từ chương… đến chương… · pick = chọn từng chương
   st.dlg = { id, meta, prep, chars, have, voice: k(pick), mode: 'next', quick: '', from: cur + 1, to: Math.min(N, cur + 50),
     sel: new Set(), q: '', open: new Set([Math.floor(cur / GROUP)]), anchor: -1 };
@@ -211,14 +212,36 @@ async function exportDialog(id) {
       </div>
       <p class="xp-est" id="xpEst"></p>
       <button type="button" class="btn primary xp-go" id="xpGo"><svg class="ic st"><use href="#i-export"/></svg>Bắt đầu xuất</button>
+      <h4>Tự xuất khi nghe</h4>
+      <label class="xp-voice xp-auto"><input type="checkbox" id="xpAuto"${A ? ' checked' : ''}>
+        <span><b>Luôn xuất sẵn các chương sắp nghe</b><small>Nghe tới đâu, máy tự xuất tiếp tới đó. Không cần chọn chương.</small></span></label>
+      <div id="xpAutoOpt"${A ? '' : ' hidden'}>
+        <div class="xp-quick" id="xpAutoN">${[5, 10, 20].map(n => `<button type="button" class="chip${(A?.n || 10) === n ? ' active' : ''}" data-an="${n}">${n} chương trước</button>`).join('')}</div>
+        <label class="xp-ch xp-clean"><input type="checkbox" id="xpAutoClean"${A?.clean ? ' checked' : ''}><span>Tự xoá tệp của chương đã nghe xong</span></label>
+      </div>
     </div>`
   });
   const body = $('#xpBody');
+  /** Lưu lựa chọn "Tự xuất khi nghe" của cuốn này; đang bật thì xuất ngay phần còn thiếu. */
+  const saveAuto = () => {
+    if (!$('#xpAuto').checked) { autoSet(id, null); return; }
+    const [voice, spk] = D.voice.split(':');
+    const v = vo.list.find(x => k(x) === D.voice);
+    autoSet(id, { n: +($('#xpAutoN .active')?.dataset.an || 10), clean: $('#xpAutoClean').checked,
+      voice, spk: +spk, voiceName: v ? v.name + (v.sub ? ' · ' + v.sub : '') : voice });
+    autoAhead(id, cur, true);
+  };
   /** Các chương đang hiện trong danh sách (kết quả tìm, hoặc cả cuốn). */
   const shown = () => D.q.trim() ? [...$('#xpChs').querySelectorAll('.xp-ch')].map(l => +l.dataset.i) : prep.map((_, i) => i);
   body.addEventListener('change', e => {
     const t = e.target;
-    if (t.name === 'xpv') { D.voice = t.value; if (D.quick === 'all' && !wholeOk()) D.quick = defQuick(); paint(true); return; }
+    if (t.id === 'xpAuto' || t.id === 'xpAutoClean') {
+      $('#xpAutoOpt').hidden = !$('#xpAuto').checked;
+      saveAuto();
+      if (t.id === 'xpAuto') toast(t.checked ? 'Đã bật tự xuất khi nghe cuốn này' : 'Đã tắt tự xuất');
+      return;
+    }
+    if (t.name === 'xpv') { if ($('#xpAuto').checked) { D.voice = t.value; saveAuto(); } D.voice = t.value; if (D.quick === 'all' && !wholeOk()) D.quick = defQuick(); paint(true); return; }
     if (t.dataset.grp != null) {
       const g = +t.dataset.grp;
       for (let i = g * GROUP; i < Math.min(N, (g + 1) * GROUP); i++) { if (t.checked) D.sel.add(i); else D.sel.delete(i); }
@@ -255,6 +278,8 @@ async function exportDialog(id) {
       if (D.mode === 'pick') $('#xpChs').querySelector('.xp-ch.cur')?.scrollIntoView({ block: 'center' });
       return;
     }
+    const an = e.target.closest('[data-an]');
+    if (an) { for (const b of $('#xpAutoN').children) b.classList.toggle('active', b === an); saveAuto(); return; }
     const q = e.target.closest('[data-q]'); if (q) { D.quick = q.dataset.q; paint(); return; }
     const fx = e.target.closest('.xp-fix'); if (fx) { D.to = +fx.dataset.to; $('#xpTo').value = D.to; paint(); return; }
     const tg = e.target.closest('[data-tog]');
@@ -298,6 +323,59 @@ async function startExport(D, todo) {
   if (isOpen()) renderFiles();
 }
 
+/* ================= Tự xuất khi nghe ================= */
+// Lựa chọn theo từng cuốn: { [bookId]: { n, clean, voice, spk, voiceName } }.
+// Mỗi khi sang chương mới (app.onListenPos, gọi từ playback.js) hoặc một lượt xuất vừa xong,
+// xuất tiếp cho đủ n chương phía trước chỗ đang nghe.
+const AUTO_KEY = 'xpAuto';
+const autoAll = () => { try { return JSON.parse(localStorage.getItem(AUTO_KEY)) || {}; } catch { return {}; } };
+const autoGet = id => autoAll()[id] || null;
+function autoSet(id, cfg) {
+  const a = autoAll();
+  if (cfg) a[id] = cfg; else delete a[id];
+  try { localStorage.setItem(AUTO_KEY, JSON.stringify(a)); } catch {}
+}
+const auto = { busy: false, last: '', ch: {}, data: null };
+async function autoPrep(id) {
+  if (R.meta?.id === id && R.prep?.length) return { meta: R.meta, prep: R.prep };
+  if (auto.data?.id !== id) { const bd = await bookData(id); auto.data = bd && { id, ...bd }; }
+  return auto.data;
+}
+async function autoAhead(bookId, ch, force) {
+  const cfg = autoGet(bookId); if (!cfg || !canExport()) return;
+  auto.ch[bookId] = ch;
+  const key = bookId + ':' + ch;
+  if ((!force && key === auto.last) || auto.busy) return;
+  auto.busy = true; auto.last = key;
+  try {
+    const bd = await autoPrep(bookId); if (!bd) return;
+    const r = await listExports();
+    const x = r.items.find(i => i.bookId === bookId);
+    // Cuốn đã có tệp xuất bằng giọng khác: giữ giọng đó để cả cuốn cùng một giọng (không xoá tệp cũ)
+    const v = x ? { voice: x.voiceId, spk: x.speaker || 0, voiceName: x.voiceName } : cfg;
+    if (cfg.clean && x) {
+      for (const c of x.chapters) if (c.ch < ch - 1) await app.player.exportDelete(bookId, c.ch).catch(() => {});
+    }
+    if (r.running?.bookId === bookId) return; // đang xuất cuốn này: xong sẽ được gọi lại
+    const have = new Set(x ? [...x.chapters.map(c => c.ch), ...(x.pending || [])] : []);
+    const todo = []; let chars = 0;
+    for (let i = ch + 1; i < bd.prep.length && i <= ch + cfg.n; i++) {
+      if (have.has(i)) continue;
+      const len = bd.prep[i].flat.reduce((a, s) => a + s.length, 0);
+      if (todo.length && chars + len > EXPORT_MAX_CHARS) break;
+      todo.push(i); chars += len;
+    }
+    if (!todo.length) return;
+    await app.player.exportStart({
+      bookId, title: bd.meta.title || '', author: bd.meta.author || '',
+      voice: v.voice, speaker: v.spk, voiceName: v.voiceName || v.voice, total: bd.prep.length,
+      chapters: todo.map(i => ({ ch: i, title: bd.prep[i].title, sentences: bd.prep[i].flat }))
+    });
+    st.list = null;
+    if (isOpen()) renderFiles();
+  } catch {} finally { auto.busy = false; }
+}
+
 /* ================= Trang Tệp nghe ================= */
 const isOpen = () => !!$('#pgFiles') && !$('#pgFiles').hidden;
 async function listExports() {
@@ -332,7 +410,8 @@ function fileCard(x, m) {
   const running = st.run?.bookId === x.bookId;
   const pend = x.pending?.length || 0;
   const status = x.error ? `<span class="xp-err">Lỗi: ${esc(x.error)}</span>`
-    : running ? '<span class="tag">Đang xuất</span>' : pend ? `<span class="tag">Chờ xuất ${pend} phần</span>` : '';
+    : running ? '<span class="tag">Đang xuất</span>' : pend ? `<span class="tag">Chờ xuất ${pend} phần</span>`
+    : autoGet(x.bookId) ? `<span class="tag">Tự xuất ${autoGet(x.bookId).n} chương trước</span>` : '';
   return `<article class="card xp-card" data-xb="${esc(x.bookId)}">
     <div class="xp-top">${cover}
       <div class="xp-info"><b class="xp-t">${esc(m?.title || x.title)}</b>
@@ -418,7 +497,10 @@ async function onClick(e) {
 /* ================= Sự kiện từ bộ xuất ================= */
 function onExport(e) {
   if (e.state === 'running') { st.run = e; if (isOpen()) paintRun(); return; }
-  if (e.state === 'done') toast(`Đã xuất xong “${e.title || 'tệp nghe'}”`);
+  const isAuto = e.bookId && autoGet(e.bookId);
+  if (e.state === 'done' && !isAuto) toast(`Đã xuất xong “${e.title || 'tệp nghe'}”`);
+  // Tự xuất: trong lúc xuất người nghe có thể đã sang chương khác → xuất bù cho đủ
+  if (e.state === 'done' && isAuto && auto.ch[e.bookId] != null) setTimeout(() => autoAhead(e.bookId, auto.ch[e.bookId], true), 500);
   if (e.state === 'error') toast('Xuất tệp nghe bị lỗi: ' + (e.message || ''), true);
   if (e.state === 'idle' || e.state === 'done' || e.state === 'error') st.run = null;
   st.list = null;
@@ -438,6 +520,7 @@ export function init() {
   app.exportDialog = exportDialog;
   app.renderFiles = renderFiles;
   app.onPrepInfo = onPrepInfo;
+  app.onListenPos = (bookId, ch) => { autoAhead(bookId, ch); };
   $('#pgFiles')?.addEventListener('click', onClick);
   $('#sheet').addEventListener('click', e => { if (e.target.closest('.xp-row [data-xact]')) onClick(e); });
   if (canExport()) app.player.onExport?.(onExport);
