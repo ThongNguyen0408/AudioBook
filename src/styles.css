@@ -596,3 +596,69 @@ body.selecting .tabbar{display:none}
 .hero-btns{flex-wrap:nowrap}
 .hero-btns .btn{flex:1 1 0;min-width:0;padding:9px 10px;font-size:13.5px;gap:6px}
 .hero-btns .btn .ic{width:17px;height:17px}
+
+/* ---------- Cài đặt: bảng trượt từ dưới lên, các mục là thẻ bo tròn ---------- */
+#setDrawer.set-sheet{top:auto;left:0;right:0;bottom:0;margin:0 auto;width:auto;max-width:560px;height:min(90vh,920px);
+  border-radius:28px 28px 0 0;padding-right:0;padding-top:0;background:var(--bg);box-shadow:0 -10px 40px rgba(0,0,0,.25)}
+#setDrawer.set-sheet:not([hidden]){animation:up .24s ease-out}
+.set-grip{width:42px;height:5px;border-radius:5px;background:var(--surface-3);margin:10px auto 2px;flex:none}
+#setDrawer header{padding:8px 12px 10px 16px;gap:10px}
+#setDrawer .tabs{flex:1;display:grid;grid-template-columns:1fr 1fr;padding:4px;background:var(--surface-2)}
+#setDrawer .tabs button{justify-content:center;padding:9px 12px;font-size:15px}
+#setDrawer .tabs button[aria-selected="true"]{background:var(--surface);box-shadow:0 1px 4px rgba(0,0,0,.12);color:var(--fg)}
+#setDrawer header .iconbtn{background:var(--surface-2)}
+#setDrawer .body{padding:4px 14px calc(24px + var(--safe-b))}
+#setDrawer .body>.field{background:var(--surface);border:0;border-radius:22px;padding:16px;margin-bottom:10px;gap:12px;
+  box-shadow:0 1px 2px rgba(0,0,0,.05)}
+#setDrawer .field label,#setDrawer .field .lbl{font-size:14.5px;font-weight:700}
+#setDrawer .field label output{font-weight:600;color:var(--accent)}
+
+/* Thanh trượt có nhãn hai đầu */
+.rng{display:flex;align-items:center;gap:12px;color:var(--muted)}
+.rng input{flex:1;min-width:0;accent-color:var(--accent)}
+.rng-end{flex:none;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;display:grid;place-items:center;min-width:22px}
+.rng-end .ic{width:18px;height:18px}
+.rng-end.a-sm{font-family:var(--f-book);font-size:13px}
+.rng-end.a-lg{font-family:var(--f-book);font-size:22px;color:var(--fg)}
+
+/* Chip chọn nhanh (tốc độ, hẹn giờ) */
+.qchips{display:flex;flex-wrap:wrap;gap:6px}
+.qchips button{border:1px solid var(--line);background:var(--surface-2);border-radius:999px;padding:7px 13px;font-size:13px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
+.qchips button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+
+/* Nền trang: ô màu tròn */
+.swatches{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.swatches button{display:flex;flex-direction:column;align-items:center;gap:6px;border:0;background:none;padding:2px 0;font-size:12.5px;font-weight:600;color:var(--muted)}
+.sw{width:48px;height:48px;border-radius:50%;border:1px solid var(--line);display:block;position:relative;box-shadow:inset 0 0 0 3px var(--surface)}
+.swatches button[aria-pressed="true"]{color:var(--fg)}
+.swatches button[aria-pressed="true"] .sw{outline:2.5px solid var(--accent);outline-offset:2px}
+.sw-auto{background:linear-gradient(135deg,#FFFFFF 50%,#111214 50%)}
+.sw-light{background:#FFFFFF}
+.sw-paper{background:#F2E8D5}
+.sw-night{background:#000000}
+
+/* Kiểu chữ: hai thẻ xem trước */
+.faces{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.faces button{display:flex;flex-direction:column;align-items:center;gap:4px;border:1px solid var(--line);background:var(--surface-2);border-radius:16px;padding:12px 8px;font-size:13px;font-weight:600;color:var(--muted)}
+.faces button[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);color:var(--fg)}
+.face-aa{font-size:28px;line-height:1.1;color:var(--fg)}
+.face-aa.serif{font-family:var(--f-book)}
+.face-aa.sans{font-family:var(--f-ui);font-weight:600}
+
+/* Ô xem trước trang sách */
+.set-preview{--pbg:var(--reader-bg);--pfg:var(--fg);background:var(--pbg)!important;color:var(--pfg);border:1px solid var(--line)!important;gap:6px!important}
+.set-preview[data-rt="light"]{--pbg:#FFFFFF;--pfg:#1A1C22}
+.set-preview[data-rt="paper"]{--pbg:#F2E8D5;--pfg:#3A2F22}
+.set-preview[data-rt="night"]{--pbg:#000000;--pfg:#C7CAD3}
+.pv-ch{margin:0;font-family:var(--f-ui);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--accent);font-weight:700}
+.pv-text{margin:0;max-height:7.6em;overflow:hidden;transition:font-size .15s,line-height .15s}
+
+/* Nhạc nền: ô có biểu tượng */
+#setDrawer .amb-grid{gap:8px}
+#setDrawer .amb-grid button{display:flex;flex-direction:column;align-items:center;gap:6px;border-radius:16px;padding:12px 4px 10px;background:var(--surface-2);border-color:transparent}
+#setDrawer .amb-grid button .ic{width:22px;height:22px;color:var(--muted)}
+#setDrawer .amb-grid button[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent)}
+#setDrawer .amb-grid button[aria-pressed="true"] .ic{color:var(--accent)}
+#setDrawer .vitem{background:var(--surface-2);border-color:transparent}
+#setDrawer .vitem.sel{background:var(--accent-soft);border-color:var(--accent)}
+#setDrawer .vd-list{background:var(--surface-2)}

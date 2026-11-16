@@ -200,7 +200,8 @@ function apply(preview) {
 export function init() {
   const grid = $('#ambGrid');
   if (!grid) return;
-  grid.innerHTML = AMBIENTS.map(([id, name]) => `<button type="button" data-amb="${id}" aria-pressed="false">${name}</button>`).join('');
+  grid.innerHTML = AMBIENTS.map(([id, name]) =>
+    `<button type="button" data-amb="${id}" aria-pressed="false"><svg class="ic st" aria-hidden="true"><use href="#a-${id}"/></svg><span>${name}</span></button>`).join('');
   grid.addEventListener('click', e => {
     const b = e.target.closest('[data-amb]'); if (!b) return;
     ambientSettings.type = b.dataset.amb; apply(true);

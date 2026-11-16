@@ -341,13 +341,27 @@ const anyPanelOpen = () => !$('#scrim').hidden;
 function syncSettingsUI() {
   $('#rateIn').value = settings.rate; $('#rateOut').textContent = fmtRate(settings.rate);
   $('#fsIn').value = settings.fs; $('#fsOut').textContent = settings.fs;
-  $('#lhIn').value = settings.lh; $('#lhOut').textContent = settings.lh;
+  $('#lhIn').value = settings.lh; $('#lhOut').textContent = String(settings.lh).replace('.', ',');
   $('#wakeIn').checked = settings.wake;
   $('#wakeField').hidden = isNative; // trên Android, bộ phát nền đã giữ cho máy đọc tiếp khi tắt màn hình
   for (const b of $('#rtSeg').children) b.setAttribute('aria-pressed', b.dataset.v === settings.rt);
   for (const b of $('#faceSeg').children) b.setAttribute('aria-pressed', b.dataset.v === settings.face);
   for (const [id, key] of [['#flowSeg', 'flow'], ['#marginSeg', 'margin'], ['#alignSeg', 'align']])
     for (const b of $(id).children) b.setAttribute('aria-pressed', b.dataset.v === settings[key]);
+  for (const b of $('#rateChips').children) b.setAttribute('aria-pressed', Math.abs(+b.dataset.rate - settings.rate) < 0.01);
+  for (const b of $('#sleepChips').children) b.setAttribute('aria-pressed', String(sleep.mode ?? 'off') === b.dataset.sleep);
+  updatePreview();
+}
+/** Ô xem trước trong thẻ Đọc: nền, kiểu chữ, cỡ chữ, giãn dòng, căn chữ, lề như trang sách thật. */
+function updatePreview() {
+  const p = $('#setPreview'); if (!p) return;
+  p.dataset.rt = settings.rt;
+  const t = p.querySelector('.pv-text');
+  t.style.fontFamily = settings.face === 'sans' ? 'var(--f-ui)' : 'var(--f-book)';
+  t.style.fontSize = Math.round(settings.fs * 0.85) + 'px';
+  t.style.lineHeight = settings.lh;
+  t.style.textAlign = settings.align === 'justify' ? 'justify' : 'left';
+  t.style.paddingInline = ({ s: 6, m: 14, l: 26 })[settings.margin] + 'px';
 }
 
 /* ================= Gắn sự kiện ================= */
@@ -414,10 +428,23 @@ export function init() {
   $('#followBtn').addEventListener('click', () => { userScrollAt = 0; ensureVisible(R.sents[R.idx]); });
 
   // Cài đặt hiển thị
-  $('#rateIn').addEventListener('input', e => { settings.rate = +e.target.value; $('#rateOut').textContent = fmtRate(settings.rate); saveSettings(); });
+  $('#rateIn').addEventListener('input', e => { settings.rate = +e.target.value; $('#rateOut').textContent = fmtRate(settings.rate); saveSettings();
+    for (const b of $('#rateChips').children) b.setAttribute('aria-pressed', Math.abs(+b.dataset.rate - settings.rate) < 0.01); });
   $('#rateIn').addEventListener('change', () => app.player.setRate(settings.rate));
-  $('#fsIn').addEventListener('input', e => { settings.fs = +e.target.value; $('#fsOut').textContent = settings.fs; saveSettings(); });
-  $('#lhIn').addEventListener('input', e => { settings.lh = +e.target.value; $('#lhOut').textContent = settings.lh; saveSettings(); });
+  $('#fsIn').addEventListener('input', e => { settings.fs = +e.target.value; $('#fsOut').textContent = settings.fs; saveSettings(); updatePreview(); });
+  $('#lhIn').addEventListener('input', e => { settings.lh = +e.target.value; $('#lhOut').textContent = String(settings.lh).replace('.', ','); saveSettings(); updatePreview(); });
+  $('#rateChips').addEventListener('click', e => {
+    const b = e.target.closest('[data-rate]'); if (!b) return;
+    settings.rate = +b.dataset.rate; saveSettings(); app.player.setRate(settings.rate);
+    $('#rateIn').value = settings.rate; $('#rateOut').textContent = fmtRate(settings.rate); syncSettingsUI();
+  });
+  $('#sleepChips').addEventListener('click', e => {
+    const b = e.target.closest('[data-sleep]'); if (!b) return;
+    const v = b.dataset.sleep;
+    setSleep(v === 'off' ? null : v === 'chapter' ? 'chapter' : +v);
+    toast(v === 'off' ? 'Đã tắt hẹn giờ' : v === 'chapter' ? 'Sẽ dừng khi hết chương này' : `Sẽ dừng sau ${v} phút`);
+    syncSettingsUI();
+  });
   $('#wakeIn').addEventListener('change', e => { settings.wake = e.target.checked; saveSettings(); });
   $('#rtSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; settings.rt = b.dataset.v; saveSettings(); syncSettingsUI(); syncStatusBar(); });
   $('#faceSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; settings.face = b.dataset.v; saveSettings(); syncSettingsUI(); });

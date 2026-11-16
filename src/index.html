@@ -49,6 +49,17 @@
   <symbol id="i-book-open" viewBox="0 0 24 24"><path d="M3 5.5c3-1 6-.8 9 1.2 3-2 6-2.2 9-1.2V19c-3-1-6-.8-9 1.2-3-2-6-2.2-9-1.2zM12 6.7v13.5"/></symbol>
   <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></symbol>
   <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></symbol>
+  <symbol id="i-lh-s" viewBox="0 0 24 24"><path d="M5 9h14M5 12h14M5 15h14"/></symbol>
+  <symbol id="i-lh-l" viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h14"/></symbol>
+  <symbol id="a-off" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4zM16 9l5 6M21 9l-5 6"/></symbol>
+  <symbol id="a-rain" viewBox="0 0 24 24"><path d="M7 14a4 4 0 0 1 .5-8 5 5 0 0 1 9.5 1.5 3.3 3.3 0 0 1-.5 6.5zM8 17l-1 3M12 17l-1 3M16 17l-1 3"/></symbol>
+  <symbol id="a-ocean" viewBox="0 0 24 24"><path d="M2 9c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2M2 14c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2M2 19c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2"/></symbol>
+  <symbol id="a-wind" viewBox="0 0 24 24"><path d="M3 9h11a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 17h7"/></symbol>
+  <symbol id="a-fire" viewBox="0 0 24 24"><path d="M12 21c-3.6 0-6-2.4-6-5.6 0-3.1 2.2-4.7 3.3-7 .5 1.5 1.2 2.4 2.3 2.9.2-2.8 1.2-5.1 3.2-7.1.3 2.8 3.2 5.1 3.2 9.4 0 4.5-2.4 7.4-6 7.4z"/></symbol>
+  <symbol id="a-night" viewBox="0 0 24 24"><path d="M19 14.5A7.5 7.5 0 1 1 9.5 5a6 6 0 0 0 9.5 9.5zM17 3v3M15.5 4.5h3"/></symbol>
+  <symbol id="a-white" viewBox="0 0 24 24"><path d="M3 12h2l1.5-5 2 10 2-12 2 14 2-11 2 8 1.5-4H21"/></symbol>
+  <symbol id="a-pink" viewBox="0 0 24 24"><path d="M3 12h3l2-4 3 8 3-6 2 4h5"/></symbol>
+  <symbol id="a-brown" viewBox="0 0 24 24"><path d="M3 13c3-4 5-4 7 0s5 4 7 0 3-2 4-1"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="18.5" cy="12" r="1.9"/></symbol>
 </svg>
 
@@ -271,7 +282,8 @@
 </aside>
 
 <!-- Settings drawer -->
-<aside class="drawer" id="setDrawer" hidden aria-label="Cài đặt" data-tab="read">
+<aside class="drawer set-sheet" id="setDrawer" hidden aria-label="Cài đặt" data-tab="read">
+  <div class="set-grip" aria-hidden="true"></div>
   <header>
     <div class="tabs" role="tablist" aria-label="Nhóm cài đặt">
       <button type="button" role="tab" id="setTabRead" data-settab="read" aria-selected="true"><svg class="ic st"><use href="#i-book-open"/></svg>Đọc</button>
@@ -283,8 +295,13 @@
       <div id="voiceBox"></div>
     </div>
     <div class="field">
-      <label for="rateIn">Tốc độ <output id="rateOut">1×</output></label>
-      <input type="range" id="rateIn" min="0.5" max="2.5" step="0.05">
+      <label for="rateIn">Tốc độ đọc <output id="rateOut">1×</output></label>
+      <div class="rng"><span class="rng-end">0,5×</span><input type="range" id="rateIn" min="0.5" max="2.5" step="0.05"><span class="rng-end">2,5×</span></div>
+      <div class="qchips" id="rateChips"><button type="button" data-rate="0.75">0,75×</button><button type="button" data-rate="1">1×</button><button type="button" data-rate="1.25">1,25×</button><button type="button" data-rate="1.5">1,5×</button><button type="button" data-rate="2">2×</button></div>
+    </div>
+    <div class="field">
+      <span class="lbl">Hẹn giờ tắt</span>
+      <div class="qchips" id="sleepChips"><button type="button" data-sleep="off">Tắt</button><button type="button" data-sleep="15">15 phút</button><button type="button" data-sleep="30">30 phút</button><button type="button" data-sleep="45">45 phút</button><button type="button" data-sleep="60">60 phút</button><button type="button" data-sleep="chapter">Hết chương</button></div>
     </div>
     <!-- [GIỌNG ĐỌC] bắt đầu -->
     <div class="field" id="ambField">
@@ -316,10 +333,14 @@
       </div>
     </div>
     <!-- [GIỌNG ĐỌC] kết thúc -->
+    <div class="field disp set-preview" id="setPreview" aria-hidden="true">
+      <p class="pv-ch">Xem trước</p>
+      <p class="pv-text">Đêm ấy trời mưa rất to. Ông lão ngồi bên bếp lửa, chậm rãi kể lại câu chuyện năm xưa, giọng trầm như tiếng mưa rơi ngoài hiên.</p>
+    </div>
     <div class="field disp">
       <span class="lbl">Nền trang</span>
-      <div class="seg" id="rtSeg">
-        <button type="button" data-v="auto">Theo máy</button><button type="button" data-v="light">Sáng</button><button type="button" data-v="paper">Giấy</button><button type="button" data-v="night">Đêm</button>
+      <div class="swatches" id="rtSeg">
+        <button type="button" data-v="auto"><span class="sw sw-auto"></span>Theo máy</button><button type="button" data-v="light"><span class="sw sw-light"></span>Sáng</button><button type="button" data-v="paper"><span class="sw sw-paper"></span>Giấy</button><button type="button" data-v="night"><span class="sw sw-night"></span>Đêm</button>
       </div>
     </div>
     <div class="field disp">
@@ -336,15 +357,15 @@
     </div>
     <div class="field disp">
       <span class="lbl">Kiểu chữ</span>
-      <div class="seg two" id="faceSeg"><button type="button" data-v="serif">Có chân</button><button type="button" data-v="sans">Không chân</button></div>
+      <div class="faces" id="faceSeg"><button type="button" data-v="serif"><span class="face-aa serif">Aa</span>Có chân</button><button type="button" data-v="sans"><span class="face-aa sans">Aa</span>Không chân</button></div>
     </div>
     <div class="field disp">
       <label for="fsIn">Cỡ chữ <output id="fsOut">20</output></label>
-      <input type="range" id="fsIn" min="14" max="32" step="1">
+      <div class="rng"><span class="rng-end a-sm">A</span><input type="range" id="fsIn" min="14" max="32" step="1"><span class="rng-end a-lg">A</span></div>
     </div>
     <div class="field disp">
       <label for="lhIn">Giãn dòng <output id="lhOut">1.75</output></label>
-      <input type="range" id="lhIn" min="1.4" max="2.3" step="0.05">
+      <div class="rng"><span class="rng-end"><svg class="ic st"><use href="#i-lh-s"/></svg></span><input type="range" id="lhIn" min="1.4" max="2.3" step="0.05"><span class="rng-end"><svg class="ic st"><use href="#i-lh-l"/></svg></span></div>
     </div>
     <div class="field" id="wakeField">
       <label class="toggle" for="wakeIn">Giữ màn hình sáng khi đang nghe <input type="checkbox" id="wakeIn"></label>
