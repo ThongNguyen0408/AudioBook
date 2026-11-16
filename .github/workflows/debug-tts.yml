@@ -37,6 +37,5 @@ jobs:
           disable-animations: true
           disk-size: 6000M
           ram-size: 4096M
-          cores: 4
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: bash .github/e2e/run.sh

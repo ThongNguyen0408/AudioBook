@@ -137,8 +137,10 @@ class ByteBpeTokenizer(file: File) {
 data class TurboOpt(val thr: Int, val thrAc: Int, val spin: Boolean, val xnn: Boolean, val par: Int) {
     companion object {
         fun auto(): TurboOpt {
+            // Đo trên máy ảo: không quay vòng và nhân véc-tơ một luồng là nhanh nhất
+            // (quay vòng chậm hơn 50%, chia luồng cho phép nhân tốn hơn phần lợi; bản ORT này không có XNNPACK).
             val c = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 4)
-            return TurboOpt(c, c, false, false, c)
+            return TurboOpt(c, c, false, false, 1)
         }
     }
 }
