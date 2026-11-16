@@ -1,53 +1,51 @@
-# Tạm thời: thử giọng Thục Đoan của VieNeu-TTS v3 Turbo trên máy chủ GitHub (CPU 4 luồng):
-# đo tốc độ fp32/int8, dung lượng mô hình, và nghe các mức "diễn cảm" (temperature) + tiếng cười/thở dài. Sẽ xoá khi xong.
-import os, time
+# Tạm thời: in cấu trúc mô hình VieNeu-TTS v3 Turbo (int8) để chuyển bộ đọc sang Kotlin. Sẽ xoá khi xong.
+import json, os
 from pathlib import Path
-from vieneu import Vieneu
+import numpy as np
+from huggingface_hub import hf_hub_download
+import onnxruntime as ort
 
-VOICE = "Thục Đoan"
-TEXT = ("Đêm ấy trời mưa rất to. Ông lão ngồi bên bếp lửa, chậm rãi kể lại câu chuyện năm xưa. "
-        "Năm 1987, khi tôi mới hai mươi tuổi, cả làng chỉ có 3 chiếc xe đạp. "
-        "“Cháu có tin không?” – ông hỏi, rồi bật cười. Không ai trả lời. "
-        "Ngoài hiên, gió vẫn thổi từng cơn qua rặng tre, mang theo mùi đất ẩm và tiếng ếch kêu xa xa.")
-CUES = ("Ông lão nhìn tôi rồi bật cười [cười]. Cháu à, đời người ngắn lắm. [thở dài] "
-        "Năm ấy, ông cũng từng nghĩ mình sẽ đi thật xa.")
-threads = int(os.environ.get("THREADS", "4"))
-out = Path("vieneu-out"); out.mkdir(exist_ok=True)
-rows = []
-
-def run(tts, label, text, fname, **kw):
-    t0 = time.time(); wav = tts.infer(text, voice=VOICE, apply_watermark=False, **kw); took = time.time() - t0
-    secs = len(wav) / tts.sample_rate
-    tts.save(wav, str(out / fname)); rows.append((label, secs, took, took / secs))
-    print(f"{label}: {secs:.1f}s âm thanh, mất {took:.1f}s (RTF {took / secs:.2f}) → {fname}", flush=True)
-
-def sizes(tag):
-    import glob
-    root = Path.home() / ".cache/huggingface/hub"
-    tot = 0
-    for f in sorted(root.rglob("*")):
-        if f.is_file() and not f.is_symlink() and "blobs" in f.parts:
-            tot += f.stat().st_size
-    print(f"[{tag}] dung lượng bộ nhớ đệm HF: {tot/1e6:.0f} MB", flush=True)
-    for d in root.glob("models--*"):
-        s = sum(p.stat().st_size for p in (d / "blobs").glob("*") if p.is_file()) if (d / "blobs").exists() else 0
-        print(f"   {d.name}: {s/1e6:.0f} MB", flush=True)
-
-for prec in ("int8", "fp32"):
-    try:
-        t0 = time.time(); tts = Vieneu(precision=prec, threads=threads); load = time.time() - t0
-        print(f"== Turbo {prec}: nạp {load:.1f}s, {threads} luồng", flush=True)
-        sizes(prec)
-        run(tts, f"Turbo {prec} · diễn cảm 0,8 (mặc định)", TEXT, f"turbo-{prec}-t0.8.wav", temperature=0.8)
-        if prec == "int8":
-            run(tts, "Turbo int8 · diễn cảm 0,5 (đều, chắc)", TEXT, "turbo-int8-t0.5.wav", temperature=0.5)
-            run(tts, "Turbo int8 · diễn cảm 1,0 (bay bổng)", TEXT, "turbo-int8-t1.0.wav", temperature=1.0)
-            run(tts, "Turbo int8 · cười / thở dài", CUES, "turbo-int8-cam-xuc.wav", temperature=0.8)
-        del tts
-    except Exception as e:
-        print(f"== Turbo {prec}: LỖI {e!r}", flush=True)
-
-with open(os.environ.get("GITHUB_STEP_SUMMARY", os.devnull), "a", encoding="utf-8") as f:
-    f.write(f"### VieNeu-TTS v3 Turbo, giọng {VOICE}, {threads} luồng CPU\n\n| Bản | Âm thanh | Thời gian tạo | RTF |\n|---|---|---|---|\n")
-    for label, secs, took, rtf in rows:
-        f.write(f"| {label} | {secs:.1f} s | {took:.1f} s | {rtf:.2f} |\n")
+REPO, SUB = "pnnbao-ump/VieNeu-TTS-v3-Turbo", "onnx_int8"
+CODEC = "OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX"
+G = ["vieneu_prefill.onnx", "vieneu_decode_step.onnx", "vieneu_acoustic_cached.onnx", "vieneu_backbone_shared.data",
+     "vieneu_v3_heads.npz", "config.json", "tokenizer.json"]
+C = ["moss_audio_tokenizer_decode_full.onnx", "moss_audio_tokenizer_decode_shared.data",
+     "moss_audio_tokenizer_decode_step.onnx", "codec_browser_onnx_meta.json"]
+paths = {f: hf_hub_download(REPO, f, subfolder=SUB) for f in G}
+paths.update({f: hf_hub_download(CODEC, f) for f in C})
+from huggingface_hub import HfApi
+api = HfApi()
+for repo, sub in ((REPO, SUB), (CODEC, None)):
+    info = api.model_info(repo, files_metadata=True)
+    for s in info.siblings:
+        if sub is None or s.rfilename.startswith(sub + "/"):
+            print("FILE", repo, s.rfilename, s.size)
+print("URLS", {f: f"https://huggingface.co/{REPO}/resolve/main/{SUB}/{f}" for f in G})
+cfg = json.load(open(paths["config.json"]))
+print("CONFIG", json.dumps({k: v for k, v in cfg.items() if not isinstance(v, (dict, list)) or len(json.dumps(v)) < 400}, ensure_ascii=False))
+tk = json.load(open(paths["tokenizer.json"]))
+m = tk["model"]
+print("TOK model", m.get("type"), {k: (v if not isinstance(v, (dict, list)) else f"<{type(v).__name__} {len(v)}>") for k, v in m.items()})
+print("TOK normalizer", json.dumps(tk.get("normalizer"))[:500])
+print("TOK pre_tokenizer", json.dumps(tk.get("pre_tokenizer"))[:500])
+print("TOK post_processor", json.dumps(tk.get("post_processor"))[:300])
+print("TOK decoder", json.dumps(tk.get("decoder"))[:300])
+print("TOK added", [(a["id"], a["content"], a.get("special")) for a in tk.get("added_tokens", [])][:40])
+v = m.get("vocab")
+if isinstance(v, dict):
+    print("TOK vocab sample", list(v.items())[:60], "| multi-char keys:", [k for k in v if len(k) > 1][:60])
+if m.get("merges"): print("TOK merges", len(m["merges"]), m["merges"][:10])
+from tokenizers import Tokenizer
+tok = Tokenizer.from_file(paths["tokenizer.json"])
+from vieneu_utils.phonemize_text import phonemize_text_with_emotions
+for t in ["Xin chào, đây là giọng đọc mới của bạn.", "Ông lão bật cười [cười]. Cháu à. [thở dài] Năm 1987."]:
+    ph = phonemize_text_with_emotions(t)
+    print("PH", repr(ph)); print("IDS", tok.encode(ph, add_special_tokens=False).ids)
+z = np.load(paths["vieneu_v3_heads.npz"])
+for k in z.files: print("NPZ", k, z[k].dtype, z[k].shape)
+for f in ["vieneu_prefill.onnx", "vieneu_decode_step.onnx", "vieneu_acoustic_cached.onnx", "moss_audio_tokenizer_decode_full.onnx", "moss_audio_tokenizer_decode_step.onnx"]:
+    s = ort.InferenceSession(paths[f], providers=["CPUExecutionProvider"])
+    print("ONNX", f, "IN", [(i.name, i.type, i.shape) for i in s.get_inputs()], "OUT", [(o.name, o.type, o.shape) for o in s.get_outputs()][:6])
+print("META", json.dumps(json.load(open(paths["codec_browser_onnx_meta.json"])))[:1500])
+v = json.load(open(Path(__import__("vieneu").__file__).parent / "assets/voices_v3_turbo.json"))
+print("VOICES", [(n, p.get("description"), p.get("region")) for n, p in v["presets"].items()])
