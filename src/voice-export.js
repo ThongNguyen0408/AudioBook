@@ -65,31 +65,118 @@ async function exportDialog(id) {
     || vo.list.find(v => vo.cur && k(v) === k(vo.cur))
     || vo.list.find(v => v.kind === 'turbo' || /turbo/i.test(v.id)) || vo.list[0];
   const chars = prep.map(p => p.flat.reduce((a, s) => a + s.length, 0));
-  st.dlg = { id, meta, prep, chars, have, voice: k(pick), mode: 'all', sel: new Set() };
-  const D = st.dlg;
+  const N = prep.length;
+  const cur = Math.min(N - 1, Math.max(0, R.meta?.id === id ? R.ch : (meta.pos?.ch || 0)));
   const doneSet = () => {
     const v = D.voice.split(':');
     return D.have && D.have.voiceId === v[0] && (D.have.speaker || 0) === +v[1] ? new Set(D.have.chapters.map(c => c.ch)) : new Set();
   };
-  D.sel = new Set(prep.map((_, i) => i).filter(i => !doneSet().has(i)));
-
-  const paint = () => {
-    const done = doneSet();
-    const todo = (D.mode === 'all' ? prep.map((_, i) => i) : [...D.sel]).filter(i => !done.has(i) || D.mode === 'pick');
-    const n = todo.reduce((a, i) => a + chars[i], 0);
-    const sec = n / CHARS_PER_SEC;
-    const replace = D.have && !done.size && D.have.chapters.length;
-    $('#xpEst').innerHTML = !todo.length ? 'Các phần này đã xuất xong với giọng đã chọn.'
-      : `${todo.length} phần · khoảng <b>${fmtDur(sec * 1000)}</b> nghe · <b>${fmtSize(sec * BYTES_PER_SEC)}</b>` +
-        (replace ? `<br><span class="xp-warn">Tệp đã xuất bằng giọng khác (${esc(D.have.voiceName || D.have.voiceId)}) sẽ bị thay.</span>` : '');
-    $('#xpGo').disabled = !todo.length;
-    $('#xpGo').dataset.todo = todo.join(',');
-    for (const b of $('#xpMode').children) b.setAttribute('aria-pressed', b.dataset.m === D.mode);
-    $('#xpChs').hidden = D.mode !== 'pick';
-    for (const c of $('#xpChs').querySelectorAll('input')) {
-      const i = +c.value; c.checked = D.sel.has(i);
-      c.closest('label').classList.toggle('done', done.has(i));
+  // Cách chọn: next = từ chỗ đang nghe (chọn nhanh) · range = từ chương… đến chương… · pick = chọn từng chương
+  st.dlg = { id, meta, prep, chars, have, voice: k(pick), mode: 'next', quick: '', from: cur + 1, to: Math.min(N, cur + 50),
+    sel: new Set(), q: '', open: new Set([Math.floor(cur / GROUP)]), anchor: -1 };
+  const D = st.dlg;
+  const sum = list => list.reduce((a, i) => a + chars[i], 0);
+  const fits = list => sum(list) <= EXPORT_MAX_CHARS;
+  /** Lấy các chương chưa xuất từ `start`, dừng khi đủ số chương / số giờ hoặc chạm giới hạn một lần xuất. */
+  const take = (start, maxCh, maxSec) => {
+    const done = doneSet(), out = [];
+    let c = 0, capped = false;
+    for (let i = start; i < N; i++) {
+      if (done.has(i)) continue;
+      if (out.length >= maxCh || c / CHARS_PER_SEC >= maxSec) break;
+      if (out.length && c + chars[i] > EXPORT_MAX_CHARS) { capped = true; break; }
+      out.push(i); c += chars[i];
     }
+    return { list: out, capped };
+  };
+  const QUICK = [['c10', '10 chương', 10, 1e9], ['c50', '50 chương', 50, 1e9], ['c100', '100 chương', 100, 1e9],
+    ['h5', '5 giờ', 1e9, 5 * 3600], ['h10', '10 giờ', 1e9, 10 * 3600], ['h24', '24 giờ', 1e9, 24 * 3600]];
+  const allLeft = () => { const d = doneSet(); return prep.map((_, i) => i).filter(i => !d.has(i)); };
+  const wholeOk = () => { const l = allLeft(); return l.length > 0 && fits(l); };
+  const defQuick = () => wholeOk() ? 'all' : 'c50';
+  D.quick = defQuick();
+
+  /** Danh sách chương sẽ xuất theo cách chọn hiện tại. */
+  const current = () => {
+    const done = doneSet();
+    if (D.mode === 'next') {
+      if (D.quick === 'all') return { list: allLeft() };
+      const q = QUICK.find(x => x[0] === D.quick) || QUICK[1];
+      return take(cur, q[2], q[3]);
+    }
+    if (D.mode === 'range') {
+      const f = Math.max(1, Math.min(N, D.from | 0)), t = Math.max(1, Math.min(N, D.to | 0));
+      if (!D.from || !D.to || f > t) return { list: [], bad: true };
+      const list = []; for (let i = f - 1; i < t; i++) if (!done.has(i)) list.push(i);
+      return { list, f, t };
+    }
+    return { list: [...D.sel].sort((a, b) => a - b) };
+  };
+  const title = i => esc(prep[i]?.title || 'Chương ' + (i + 1));
+  const chRow = (i, done) => `<label class="xp-ch${done.has(i) ? ' done' : ''}${i === cur ? ' cur' : ''}" data-i="${i}"><input type="checkbox" value="${i}"${D.sel.has(i) ? ' checked' : ''}><em>${i + 1}</em><span>${title(i)}</span><svg class="ic st"><use href="#i-check"/></svg></label>`;
+  const grouped = () => N > GROUP * 1.5;
+  /** Vẽ danh sách chọn từng chương: sách dài gộp theo nhóm 100 chương, có ô tìm. */
+  const paintList = () => {
+    const box = $('#xpChs'), done = doneSet();
+    const q = D.q.trim().toLowerCase();
+    if (q) {
+      const num = /^\d+$/.test(q) ? +q : 0;
+      const hit = [];
+      if (num >= 1 && num <= N) hit.push(num - 1);
+      for (let i = 0; i < N && hit.length < 200; i++) if (i !== num - 1 && (prep[i].title || '').toLowerCase().includes(q)) hit.push(i);
+      box.innerHTML = hit.length ? hit.map(i => chRow(i, done)).join('') + (hit.length >= 200 ? '<p class="xp-more">Còn nữa, hãy gõ rõ hơn.</p>' : '')
+        : '<p class="xp-more">Không thấy chương nào.</p>';
+      return;
+    }
+    if (!grouped()) { box.innerHTML = prep.map((_, i) => chRow(i, done)).join(''); return; }
+    let h = '';
+    for (let g = 0; g * GROUP < N; g++) {
+      const a = g * GROUP, b = Math.min(N, a + GROUP);
+      let n = 0, d = 0; for (let i = a; i < b; i++) { if (D.sel.has(i)) n++; if (done.has(i)) d++; }
+      const open = D.open.has(g);
+      h += `<div class="xp-grp${open ? ' open' : ''}" data-g="${g}"><div class="xp-grp-h">
+        <input type="checkbox" data-grp="${g}" aria-label="Chọn cả nhóm"${n === b - a ? ' checked' : ''}>
+        <button type="button" data-tog="${g}"><b>Chương ${a + 1}–${b}</b><small>${n ? `đã chọn ${n}` : ''}${n && d ? ' · ' : ''}${d ? `đã xuất ${d}` : ''}${a <= cur && cur < b ? `${n || d ? ' · ' : ''}đang nghe` : ''}</small><svg class="ic st"><use href="#i-chev"/></svg></button></div>
+        ${open ? `<div class="xp-grp-b">${Array.from({ length: b - a }, (_, x) => chRow(a + x, done)).join('')}</div>` : ''}</div>`;
+    }
+    box.innerHTML = h;
+    for (const c of box.querySelectorAll('[data-grp]')) {
+      const g = +c.dataset.grp, a = g * GROUP, b = Math.min(N, a + GROUP);
+      let n = 0; for (let i = a; i < b; i++) if (D.sel.has(i)) n++;
+      c.indeterminate = n > 0 && n < b - a;
+    }
+  };
+  const paint = (list = false) => {
+    const done = doneSet();
+    const r = current(), todo = r.list;
+    const n = sum(todo), sec = n / CHARS_PER_SEC;
+    const over = n > EXPORT_MAX_CHARS;
+    const replace = D.have && !done.size && D.have.chapters.length;
+    for (const b of $('#xpMode').children) b.setAttribute('aria-pressed', b.dataset.m === D.mode);
+    for (const m of ['next', 'range', 'pick']) $('#xpM_' + m).hidden = D.mode !== m;
+    for (const b of $('#xpQuick').children) {
+      b.classList.toggle('active', b.dataset.q === D.quick);
+      if (b.dataset.q === 'all') b.hidden = !wholeOk();
+    }
+    $('#xpFromT').textContent = D.from >= 1 && D.from <= N ? prep[D.from - 1].title || '' : '';
+    $('#xpToT').textContent = D.to >= 1 && D.to <= N ? prep[D.to - 1].title || '' : '';
+    if (list) paintList();
+    let fix = '';
+    if (over && D.mode === 'range') {
+      // Gợi ý chương cuối còn vừa một lần xuất
+      let c = 0, last = r.f;
+      for (const i of todo) { if (c + chars[i] > EXPORT_MAX_CHARS) break; c += chars[i]; last = i + 1; }
+      fix = ` <button type="button" class="xp-fix" data-to="${last}">Dùng đến chương ${last}</button>`;
+    }
+    const span = todo.length ? (todo[0] === todo[todo.length - 1] ? `Chương ${todo[0] + 1}` : `Chương ${todo[0] + 1} → ${todo[todo.length - 1] + 1}`) : '';
+    $('#xpEst').innerHTML = r.bad ? '<span class="xp-warn">Hãy nhập số chương đầu nhỏ hơn hoặc bằng chương cuối.</span>'
+      : !todo.length ? (D.mode === 'pick' ? 'Chưa chọn chương nào.' : 'Các chương này đã xuất xong với giọng đã chọn.')
+      : `${D.mode === 'pick' ? `${todo.length} chương` : `${span} · ${todo.length} chương`} · khoảng <b>${fmtDur(sec * 1000)}</b> nghe · <b>${fmtSize(sec * BYTES_PER_SEC)}</b>`
+        + (over ? `<br><span class="xp-warn">Quá dài cho một lần xuất (tối đa khoảng 32 giờ nghe).${D.mode === 'pick' ? ' Hãy bỏ bớt chương.' : ''}</span>${fix}` : '')
+        + (r.capped ? '<br><span class="xp-note">Đã dừng ở mức tối đa của một lần xuất (khoảng 32 giờ nghe).</span>' : '')
+        + (replace ? `<br><span class="xp-warn">Tệp đã xuất bằng giọng khác (${esc(D.have.voiceName || D.have.voiceId)}) sẽ bị thay.</span>` : '');
+    $('#xpGo').disabled = !todo.length || over;
+    D.todo = todo;
   };
 
   sheet({
@@ -100,29 +187,88 @@ async function exportDialog(id) {
       <div class="xp-voices" id="xpVoices">${vo.list.map(v => `<label class="xp-voice"><input type="radio" name="xpv" value="${esc(k(v))}"${k(v) === D.voice ? ' checked' : ''}>
         <span><b>${esc(v.name)}</b>${v.sub ? `<small>${esc(v.sub)}</small>` : ''}</span></label>`).join('')}</div>
       <h4>Phần cần xuất</h4>
-      <div class="seg two" id="xpMode" role="group" aria-label="Phần cần xuất">
-        <button type="button" data-m="all" aria-pressed="true">Cả cuốn</button><button type="button" data-m="pick" aria-pressed="false">Chọn phần</button>
+      <div class="seg three" id="xpMode" role="group" aria-label="Phần cần xuất">
+        <button type="button" data-m="next">Chọn nhanh</button><button type="button" data-m="range">Khoảng chương</button><button type="button" data-m="pick">Từng chương</button>
       </div>
-      <div class="xp-chs" id="xpChs" hidden>${prep.map((p, i) => `<label class="xp-ch"><input type="checkbox" value="${i}"><span>${esc(p.title)}</span><svg class="ic st"><use href="#i-check"/></svg></label>`).join('')}</div>
+      <div id="xpM_next">
+        <p class="xp-sub one">Từ chỗ đang nghe: <b>chương ${cur + 1}</b>${prep[cur].title ? ' · ' + title(cur) : ''}</p>
+        <div class="xp-quick" id="xpQuick">${QUICK.map(q => `<button type="button" class="chip" data-q="${q[0]}">${q[1]}</button>`).join('')}<button type="button" class="chip" data-q="all">Cả cuốn</button></div>
+      </div>
+      <div id="xpM_range" hidden>
+        <div class="xp-range">
+          <label><span>Từ chương</span><input type="number" inputmode="numeric" id="xpFrom" min="1" max="${N}" value="${D.from}"><small id="xpFromT"></small></label>
+          <label><span>Đến chương</span><input type="number" inputmode="numeric" id="xpTo" min="1" max="${N}" value="${D.to}"><small id="xpToT"></small></label>
+        </div>
+        <p class="xp-sub">Sách có ${N} chương. Đang nghe chương ${cur + 1}.</p>
+      </div>
+      <div id="xpM_pick" hidden>
+        <div class="xp-tools">
+          <input type="search" id="xpQ" placeholder="Tìm số chương hoặc tên chương" autocomplete="off">
+          <button type="button" class="chip" id="xpAll">Chọn tất cả</button><button type="button" class="chip" id="xpNone">Bỏ chọn</button>
+        </div>
+        <div class="xp-chs" id="xpChs"></div>
+        <p class="xp-sub">Mẹo: chạm chương đầu, rồi nhấn giữ chương cuối để chọn cả khoảng.</p>
+      </div>
       <p class="xp-est" id="xpEst"></p>
       <button type="button" class="btn primary xp-go" id="xpGo"><svg class="ic st"><use href="#i-export"/></svg>Bắt đầu xuất</button>
     </div>`
   });
   const body = $('#xpBody');
+  /** Các chương đang hiện trong danh sách (kết quả tìm, hoặc cả cuốn). */
+  const shown = () => D.q.trim() ? [...$('#xpChs').querySelectorAll('.xp-ch')].map(l => +l.dataset.i) : prep.map((_, i) => i);
   body.addEventListener('change', e => {
-    if (e.target.name === 'xpv') { D.voice = e.target.value; const done = doneSet(); D.sel = new Set(prep.map((_, i) => i).filter(i => !done.has(i))); }
-    else if (e.target.type === 'checkbox') { if (e.target.checked) D.sel.add(+e.target.value); else D.sel.delete(+e.target.value); }
+    const t = e.target;
+    if (t.name === 'xpv') { D.voice = t.value; if (D.quick === 'all' && !wholeOk()) D.quick = defQuick(); paint(true); return; }
+    if (t.dataset.grp != null) {
+      const g = +t.dataset.grp;
+      for (let i = g * GROUP; i < Math.min(N, (g + 1) * GROUP); i++) { if (t.checked) D.sel.add(i); else D.sel.delete(i); }
+      paint(true); return;
+    }
+    if (t.type === 'checkbox') {
+      const i = +t.value;
+      if (t.checked) D.sel.add(i); else D.sel.delete(i);
+      D.anchor = i;
+      paint(grouped() && !D.q.trim()); // cập nhật số "đã chọn" của nhóm
+    }
+  });
+  body.addEventListener('input', e => {
+    const t = e.target;
+    if (t.id === 'xpFrom') D.from = +t.value || 0;
+    else if (t.id === 'xpTo') D.to = +t.value || 0;
+    else if (t.id === 'xpQ') { D.q = t.value; paint(true); return; }
+    else return;
     paint();
   });
-  $('#xpMode').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (b) { D.mode = b.dataset.m; paint(); } });
-  $('#xpGo').addEventListener('click', () => {
-    const todo = $('#xpGo').dataset.todo.split(',').filter(Boolean).map(Number);
-    startExport(D, todo);
+  // Nhấn giữ một chương: chọn cả khoảng từ chương vừa chạm trước đó tới chương này
+  $('#xpChs').addEventListener('contextmenu', e => {
+    const l = e.target.closest('.xp-ch'); if (!l) return;
+    e.preventDefault();
+    const i = +l.dataset.i, a = D.anchor < 0 ? i : D.anchor;
+    for (let x = Math.min(a, i); x <= Math.max(a, i); x++) D.sel.add(x);
+    D.anchor = i;
+    paint(true);
+  });
+  body.addEventListener('click', e => {
+    const m = e.target.closest('#xpMode [data-m]');
+    if (m) {
+      D.mode = m.dataset.m; paint(D.mode === 'pick');
+      if (D.mode === 'pick') $('#xpChs').querySelector('.xp-ch.cur')?.scrollIntoView({ block: 'center' });
+      return;
+    }
+    const q = e.target.closest('[data-q]'); if (q) { D.quick = q.dataset.q; paint(); return; }
+    const fx = e.target.closest('.xp-fix'); if (fx) { D.to = +fx.dataset.to; $('#xpTo').value = D.to; paint(); return; }
+    const tg = e.target.closest('[data-tog]');
+    if (tg) { const g = +tg.dataset.tog; if (D.open.has(g)) D.open.delete(g); else D.open.add(g); paintList(); return; }
+    if (e.target.closest('#xpAll')) { for (const i of shown()) D.sel.add(i); paint(true); return; }
+    if (e.target.closest('#xpNone')) { for (const i of shown()) D.sel.delete(i); paint(true); return; }
+    if (e.target.closest('#xpGo')) startExport(D, D.todo || []);
   });
   paint();
 }
 
-/** Tối đa số ký tự mỗi lần xuất (≈ 30 giờ nghe). */
+/** Danh sách chọn từng chương: sách dài gộp theo nhóm chừng này chương. */
+const GROUP = 100;
+/** Tối đa số ký tự mỗi lần xuất (≈ 32 giờ nghe). */
 const EXPORT_MAX_CHARS = 1_500_000;
 
 async function startExport(D, todo) {
