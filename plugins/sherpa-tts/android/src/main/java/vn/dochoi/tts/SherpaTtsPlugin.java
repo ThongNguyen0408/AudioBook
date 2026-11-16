@@ -202,6 +202,21 @@ public class SherpaTtsPlugin extends Plugin {
         });
     }
 
+    /** TẠM THỜI: đo tốc độ giọng Turbo với nhiều cách chạy. opts: chuỗi JSON (mảng). */
+    @PluginMethod
+    public void turboBench(PluginCall call) {
+        String opts = str(call, "opts");
+        io.execute(() -> {
+            try {
+                java.io.File d = VoiceManager.INSTANCE.turboDir(getContext());
+                if (d == null) { call.reject("Chưa tải giọng Turbo"); return; }
+                JSObject r = new JSObject();
+                r.put("result", TurboEngine.Companion.bench(getContext(), d, opts.isEmpty() ? "[{}]" : opts));
+                call.resolve(r);
+            } catch (Throwable t) { call.reject(String.valueOf(t)); }
+        });
+    }
+
     @PluginMethod
     public void clearPrepCache(PluginCall call) {
         io.execute(() -> {

@@ -15,6 +15,7 @@ import java.text.Normalizer
 import java.util.ArrayDeque
 import java.util.Random
 import java.util.concurrent.Callable
+import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import kotlin.math.ceil
 import kotlin.math.exp
@@ -129,8 +130,36 @@ class ByteBpeTokenizer(file: File) {
     }
 }
 
+/**
+ * Cách chạy mô hình: số luồng cho mô hình chính (thr) và mô hình âm học nhỏ (thrAc),
+ * cho luồng chờ quay vòng (spin), thử XNNPACK (xnn), số luồng cho phép nhân trong Kotlin (par).
+ */
+data class TurboOpt(val thr: Int, val thrAc: Int, val spin: Boolean, val xnn: Boolean, val par: Int) {
+    companion object {
+        fun auto(): TurboOpt {
+            val c = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 4)
+            return TurboOpt(c, c, false, false, c)
+        }
+    }
+}
+
+/** Chạy một vòng lặp chia đều cho vài luồng (luồng gọi cũng làm một phần). */
+private class Par(val n: Int) {
+    private val pool = if (n > 1) Executors.newFixedThreadPool(n - 1) { r -> Thread(r, "turbo-par").apply { isDaemon = true } } else null
+    /** body(phần, từ, tới) */
+    fun run(total: Int, body: (Int, Int, Int) -> Unit) {
+        if (pool == null || total < 512) { body(0, 0, total); return }
+        val step = (total + n - 1) / n
+        val futs = ArrayList<Future<*>>(n - 1)
+        for (i in 1 until n) { val a = i * step; val b = min(total, a + step); if (a < b) futs.add(pool.submit(Runnable { body(i, a, b) })) }
+        body(0, 0, min(total, step))
+        for (f in futs) f.get()
+    }
+    fun close() { pool?.shutdownNow() }
+}
+
 /** Mô hình Turbo đã nạp. Không an toàn đa luồng: chỉ gọi từ một luồng. */
-class TurboModel(ctx: Context, dir: File, dictFile: File) {
+class TurboModel(ctx: Context, dir: File, dictFile: File, val opt: TurboOpt = TurboOpt.auto()) {
     private val env = OrtEnvironment.getEnvironment()
     private val sPre: OrtSession
     private val sDec: OrtSession
@@ -162,6 +191,16 @@ class TurboModel(ctx: Context, dir: File, dictFile: File) {
     private val lnB: FloatArray
     private val lnEps: Float
     val voices: List<TurboVoice>
+    private val decNames: List<String>
+    private val preNames: List<String>
+    private val acNames: List<String>
+    private val par: Par
+    var xnnOk = false; private set
+    var xnnErr: String? = null; private set
+
+    /** Thời gian (ns) từng phần, cộng dồn: xem PROF_NAMES. Phần tử cuối là số khung. */
+    val prof = LongArray(PROF_NAMES.size + 1)
+    private inline fun <T> tm(i: Int, f: () -> T): T { val t = System.nanoTime(); val r = f(); prof[i] += System.nanoTime() - t; return r }
 
     init {
         val c = JSONObject(File(dir, "config.json").readText())
@@ -181,22 +220,24 @@ class TurboModel(ctx: Context, dir: File, dictFile: File) {
         tokenizer = ByteBpeTokenizer(File(dir, "tokenizer.json"))
         voices = loadVoices(ctx)
 
-        val threads = Runtime.getRuntime().availableProcessors().let { (it / 2).coerceIn(2, 4) }
-        val so = OrtSession.SessionOptions().apply {
+        fun so(threads: Int) = OrtSession.SessionOptions().apply {
             setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
             setInterOpNumThreads(1)
             setIntraOpNumThreads(threads)
-            addConfigEntry("session.intra_op.allow_spinning", "0")
+            addConfigEntry("session.intra_op.allow_spinning", if (opt.spin) "1" else "0")
+            if (opt.xnn) try { addXnnpack(mapOf("intra_op_num_threads" to threads.toString())); xnnOk = true } catch (t: Throwable) { xnnErr = t.message ?: t.javaClass.simpleName }
         }
-        fun open(name: String): OrtSession = try {
-            env.createSession(File(dir, name).absolutePath, so)
+        fun open(name: String, threads: Int): OrtSession = try {
+            env.createSession(File(dir, name).absolutePath, so(threads))
         } catch (t: Throwable) {
             throw IllegalStateException("Không nạp được $name: ${t.message ?: t.javaClass.simpleName}")
         }
-        sPre = open("vieneu_prefill.onnx")
-        sDec = open("vieneu_decode_step.onnx")
-        sAc = open("vieneu_acoustic_cached.onnx")
-        sCodec = open("moss_audio_tokenizer_decode_full.onnx")
+        sPre = open("vieneu_prefill.onnx", opt.thr)
+        sDec = open("vieneu_decode_step.onnx", opt.thr)
+        sAc = open("vieneu_acoustic_cached.onnx", opt.thrAc)
+        sCodec = open("moss_audio_tokenizer_decode_full.onnx", opt.thr)
+        decNames = sDec.outputNames.toList(); preNames = sPre.outputNames.toList(); acNames = sAc.outputNames.toList()
+        par = Par(opt.par)
         g2p = SeaG2p(dictFile.absolutePath)
     }
 
@@ -240,11 +281,22 @@ class TurboModel(ctx: Context, dir: File, dictFile: File) {
     /** logits = vec · bảng_nhúng[kênh]ᵀ */
     private fun audioLogits(ch: Int, vec: FloatArray, vo: Int, out: FloatArray) {
         val base = ch * audioVocab * H
-        for (v in 0 until audioVocab) {
-            var s = 0f; val o = base + v * H
-            for (h in 0 until H) s += vec[vo + h] * audioEmb[o + h]
-            out[v] = s
+        par.run(audioVocab) { _, a, b -> for (v in a until b) out[v] = dot(vec, vo, audioEmb, base + v * H, H) }
+    }
+
+    /** Có phải khung kết thúc: mã SPEECH_GENERATION_END có điểm cao nhất (lấy chỉ số nhỏ nhất khi bằng nhau). */
+    private fun isEos(slot0: FloatArray): Boolean {
+        val se = dot(slot0, 0, textEmb, eosSpeech * H, H)
+        val stop = java.util.concurrent.atomic.AtomicBoolean(false)
+        par.run(textVocab) { _, a, b ->
+            for (v in a until b) {
+                if (v == eosSpeech) continue
+                if (stop.get()) return@run
+                val s = dot(slot0, 0, textEmb, v * H, H)
+                if (s > se || (s == se && v < eosSpeech)) { stop.set(true); return@run }
+            }
         }
+        return !stop.get()
     }
 
     private class Sampler(val temperature: Float, val topK: Int, val topP: Float, val repPen: Float, window: Int, nVq: Int, seed: Long) {
@@ -255,8 +307,8 @@ class TurboModel(ctx: Context, dir: File, dictFile: File) {
             if (repPen != 1f) for (id in h.seen.keys) { val x = logits[id]; logits[id] = if (x < 0) x * repPen else x / repPen }
             val code = if (temperature <= 0f) argmax(logits) else {
                 val k = min(topK.takeIf { it > 0 } ?: logits.size, logits.size)
-                // k ứng viên lớn nhất, xếp giảm dần
-                val idx = (0 until logits.size).sortedByDescending { logits[it] }.take(k)
+                // k ứng viên lớn nhất, xếp giảm dần (bằng nhau thì chỉ số nhỏ trước, như sắp xếp ổn định)
+                val idx = topK(logits, k)
                 val mx = logits[idx[0]] / temperature
                 val p = DoubleArray(k) { exp((logits[idx[it]] / temperature - mx).toDouble()) }
                 var sum = p.sum(); for (i in 0 until k) p[i] /= sum
@@ -273,6 +325,19 @@ class TurboModel(ctx: Context, dir: File, dictFile: File) {
             return code
         }
         fun argmax(a: FloatArray): Int { var b = 0; for (i in 1 until a.size) if (a[i] > a[b]) b = i; return b }
+        private val tkI = IntArray(max(topK, 1)); private val tkV = FloatArray(max(topK, 1))
+        private fun topK(a: FloatArray, k: Int): IntArray {
+            val I = if (k <= tkI.size) tkI else IntArray(k); val V = if (k <= tkV.size) tkV else FloatArray(k)
+            var n = 0
+            for (i in a.indices) {
+                val x = a[i]
+                if (n == k && x <= V[k - 1]) continue
+                var j = if (n < k) n++ else k - 1
+                while (j > 0 && V[j - 1] < x) { V[j] = V[j - 1]; I[j] = I[j - 1]; j-- }
+                V[j] = x; I[j] = i
+            }
+            return if (I.size == k) I else I.copyOf(k)
+        }
     }
 
     /** Lịch sử mã gần đây của một kênh (cửa sổ trượt) để phạt lặp lại. */
@@ -309,13 +374,13 @@ class TurboModel(ctx: Context, dir: File, dictFile: File) {
             val k = ft(empty, 1, nHloc.toLong(), 0, hdLoc.toLong()); val v = ft(empty, 1, nHloc.toLong(), 0, hdLoc.toLong())
             ek.add(k); ek.add(v); inputs["past_k_$i"] = k; inputs["past_v_$i"] = v
         }
-        res = sAc.run(inputs)
+        res = tm(P_AC) { sAc.run(inputs) }
         t0.close(); p0.close(); ek.forEach { it.close() }
         val hid = floats(res.get(0) as OnnxTensor)          // [1, 2, H]
         val slot0 = hid.copyOfRange(0, H)
-        audioLogits(0, hid, H, logits)
-        codes[0] = sm.sample(0, logits)
-        val outNames = sAc.outputNames.toList()
+        tm(P_LOGIT) { audioLogits(0, hid, H, logits) }
+        codes[0] = tm(P_SAMP) { sm.sample(0, logits) }
+        val outNames = acNames
         for (ch in 1 until nVq) {
             val emb = FloatArray(H); System.arraycopy(audioEmb, ((ch - 1) * audioVocab + codes[ch - 1]) * H, emb, 0, H)
             val te = ft(emb, 1, 1, H.toLong()); val pe = lt(longArrayOf((ch + 1).toLong()), 1, 1)
@@ -325,22 +390,16 @@ class TurboModel(ctx: Context, dir: File, dictFile: File) {
                 feed["past_k_$i"] = res.get(outNames.indexOf("present_k_$i")) as OnnxTensor
                 feed["past_v_$i"] = res.get(outNames.indexOf("present_v_$i")) as OnnxTensor
             }
-            val next = sAc.run(feed)
+            val next = tm(P_AC) { sAc.run(feed) }
             te.close(); pe.close(); res.close()
             res = next
             val hv = floats(res.get(0) as OnnxTensor)
-            audioLogits(ch, hv, 0, logits)
-            codes[ch] = sm.sample(ch, logits)
+            tm(P_LOGIT) { audioLogits(ch, hv, 0, logits) }
+            codes[ch] = tm(P_SAMP) { sm.sample(ch, logits) }
         }
         res.close()
         // Khung kết thúc? (đầu ra chữ của vị trí đầu là mã SPEECH_GENERATION_END)
-        var best = 0; var bestV = Float.NEGATIVE_INFINITY
-        for (v in 0 until textVocab) {
-            var s = 0f; val o = v * H
-            for (k in 0 until H) s += slot0[k] * textEmb[o + k]
-            if (s > bestV) { bestV = s; best = v }
-        }
-        return codes to (best == eosSpeech)
+        return codes to tm(P_EOS) { isEos(slot0) }
     }
 
     /** Số khung tối đa hợp lý cho một đoạn âm vị (chống "nói thêm" ở đoạn ngắn), như max_expected_frames. */
@@ -356,7 +415,7 @@ class TurboModel(ctx: Context, dir: File, dictFile: File) {
 
     /** Một đoạn chữ (dưới ~250 ký tự) → âm thanh 48 kHz. temperature: mức diễn cảm. */
     fun infer(text: String, voice: TurboVoice, temperature: Float): FloatArray {
-        val phones = g2p.phonemizeWithCues(text)
+        val phones = tm(P_G2P) { g2p.phonemizeWithCues(text) }
         val ids = tokenizer.encode(phones)
         if (ids.isEmpty()) return FloatArray(0)
         val anc = anchor(voice.spk)
@@ -370,15 +429,15 @@ class TurboModel(ctx: Context, dir: File, dictFile: File) {
         val sm = Sampler(temperature, 25, 0.95f, 1.2f, 64, nVq, text.hashCode().toLong())
         val frames = ArrayList<IntArray>()
         val pIn = ft(prompt, 1, T.toLong(), H.toLong())
-        var res = sPre.run(mapOf("inputs_embeds" to pIn))
+        var res = tm(P_PRE) { sPre.run(mapOf("inputs_embeds" to pIn)) }
         pIn.close()
-        var names = sPre.outputNames.toList()
+        var names = preNames
         try {
             var hAll = floats(res.get(0) as OnnxTensor)
             var h = hAll.copyOfRange((T - 1) * H, T * H)
             for (t in 0 until cap) {
                 val (codes, eos) = acousticFrame(h, sm)
-                frames.add(codes)
+                frames.add(codes); prof[PROF_NAMES.size]++
                 if (eos) break
                 val se = FloatArray(H)
                 embedRow(sgs, codes, anc, se, 0)
@@ -389,15 +448,15 @@ class TurboModel(ctx: Context, dir: File, dictFile: File) {
                     feed["past_k_$i"] = res.get(names.indexOf("present_k_$i")) as OnnxTensor
                     feed["past_v_$i"] = res.get(names.indexOf("present_v_$i")) as OnnxTensor
                 }
-                val next = sDec.run(feed)
+                val next = tm(P_DEC) { sDec.run(feed) }
                 te.close(); pe.close(); res.close()
-                res = next; names = sDec.outputNames.toList()
+                res = next; names = decNames
                 hAll = floats(res.get(0) as OnnxTensor)
                 h = hAll.copyOfRange(0, H)
             }
         } finally { res.close() }
         if (frames.isEmpty()) return FloatArray(0)
-        return decode(frames)
+        return tm(P_CODEC) { decode(frames) }
     }
 
     /** Mã [F, 16] → âm thanh (bộ giải mã MOSS, trung bình 2 kênh). */
@@ -420,11 +479,28 @@ class TurboModel(ctx: Context, dir: File, dictFile: File) {
 
     fun close() {
         try { sPre.close(); sDec.close(); sAc.close(); sCodec.close() } catch (_: Throwable) {}
+        par.close()
         g2p.close()
     }
 
     companion object {
         const val SAMPLE_RATE = 48_000
+        val PROF_NAMES = arrayOf("g2p", "prefill", "decode", "acoustic", "logits", "sample", "eos", "codec")
+        private const val P_G2P = 0; private const val P_PRE = 1; private const val P_DEC = 2; private const val P_AC = 3
+        private const val P_LOGIT = 4; private const val P_SAMP = 5; private const val P_EOS = 6; private const val P_CODEC = 7
+
+        /** Tích vô hướng a[ao..ao+n) · b[bo..bo+n), 4 tổng song song cho nhanh. */
+        @JvmStatic fun dot(a: FloatArray, ao: Int, b: FloatArray, bo: Int, n: Int): Float {
+            var s0 = 0f; var s1 = 0f; var s2 = 0f; var s3 = 0f
+            var i = 0
+            while (i + 3 < n) {
+                s0 += a[ao + i] * b[bo + i]; s1 += a[ao + i + 1] * b[bo + i + 1]
+                s2 += a[ao + i + 2] * b[bo + i + 2]; s3 += a[ao + i + 3] * b[bo + i + 3]
+                i += 4
+            }
+            while (i < n) { s0 += a[ao + i] * b[bo + i]; i++ }
+            return (s0 + s1) + (s2 + s3)
+        }
     }
 }
 
@@ -466,6 +542,45 @@ class TurboEngine(private val ctx: Context, private val dir: File, private val s
         private val TEST_IDS = intArrayOf(159, 325, 149, 154, 358, 319, 325, 141, 327, 94, 163, 88, 76, 307, 325, 308, 314, 351, 326, 141,
             327, 94, 364, 325, 306, 98, 303, 76, 307, 325, 306, 98, 151, 352, 325, 308, 327, 311, 150, 350, 326, 161, 308, 96, 342, 325,
             141, 327, 98, 154, 90)
+
+        /**
+         * TẠM THỜI (đo tốc độ): với mỗi cách chạy trong [optsJson] (mảng {thr, thrAc, spin, xnn, par}),
+         * nạp mô hình, đọc vài câu, trả về tỉ lệ thời gian tạo / thời lượng và thời gian từng phần (ms cho mỗi giây âm thanh).
+         */
+        fun bench(ctx: Context, dir: File, optsJson: String): String {
+            val arr = JSONArray(optsJson); val out = JSONArray()
+            val auto = TurboOpt.auto()
+            val texts = listOf("Hôm nay là ngày 12 tháng 11 năm 2026, trời mưa rất to.",
+                "Cô ấy mỉm cười, khẽ đặt cuốn sách xuống bàn rồi nhìn ra ngoài cửa sổ, nơi những hạt mưa vẫn rơi đều.")
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val opt = TurboOpt(o.optInt("thr", auto.thr), o.optInt("thrAc", auto.thrAc), o.optBoolean("spin", auto.spin),
+                    o.optBoolean("xnn", auto.xnn), o.optInt("par", auto.par))
+                val r = JSONObject().put("opt", opt.toString())
+                try {
+                    val t0 = System.nanoTime()
+                    val m = TurboModel(ctx, dir, VoiceManager.turboDict(ctx), opt)
+                    r.put("loadMs", (System.nanoTime() - t0) / 1_000_000).put("xnnOk", m.xnnOk).put("xnnErr", m.xnnErr ?: "")
+                    try {
+                        generate(m, "Xin chào.", 0, 0.8f)
+                        java.util.Arrays.fill(m.prof, 0L)
+                        val t1 = System.nanoTime(); var n = 0L
+                        for (t in texts) n += generate(m, t, 0, 0.8f).samples.size
+                        val took = (System.nanoTime() - t1) / 1e9
+                        val secs = n.toDouble() / TurboModel.SAMPLE_RATE
+                        r.put("rtf", "%.3f".format(java.util.Locale.US, took / secs)).put("audioS", "%.1f".format(java.util.Locale.US, secs))
+                        val br = JSONObject()
+                        for ((k, name) in TurboModel.PROF_NAMES.withIndex()) br.put(name, Math.round(m.prof[k] / 1e6 / secs))
+                        br.put("other", Math.round((took * 1e9 - m.prof.take(TurboModel.PROF_NAMES.size).sum()) / 1e6 / secs))
+                        br.put("frames", m.prof[TurboModel.PROF_NAMES.size])
+                        r.put("msPerAudioS", br)
+                    } finally { m.close() }
+                } catch (t: Throwable) { r.put("error", t.toString()) }
+                android.util.Log.i("TurboBench", r.toString())
+                out.put(r)
+            }
+            return out.toString()
+        }
 
         /** Nạp mô hình, kiểm tra bộ tách token, đọc thử một câu; trả về tỉ lệ thời gian tạo / thời lượng âm thanh. */
         fun selfTest(ctx: Context, dir: File): Float {

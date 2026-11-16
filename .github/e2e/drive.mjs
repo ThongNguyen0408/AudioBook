@@ -22,6 +22,8 @@ await ev('listVoices (chỉ còn giọng hệ thống?)', `const r = await Capac
 await ev('tải giọng Turbo', `try { await Capacitor.Plugins.SherpaTts.downloadVoice({ id: '${NANO}' }); return 'OK'; } catch (e) { return 'LỖI: ' + e.message; }`);
 await ev('giọng sau khi tải', `const r = await Capacitor.Plugins.SherpaTts.listVoices(); return r.voices.map(v => [v.id, v.installed, v.speed, v.sizeMb]);`);
 await ev('tiến độ tải', `const d = window.__dl; return { n: d.length, first: d.slice(0, 3), last: d.slice(-4) };`);
+const V = [{}, {par:1}, {spin:true}, {thrAc:1}, {thrAc:1, spin:true}, {thr:4, thrAc:1, spin:true, par:4}, {thr:4, thrAc:4, spin:true, par:4}, {xnn:true}];
+for (const v of V) await ev('đo tốc độ ' + JSON.stringify(v), `try { const r = await Capacitor.Plugins.SherpaTts.turboBench({ opts: '${JSON.stringify([v])}' }); return JSON.parse(r.result); } catch (e) { return 'LỖI: ' + e.message; }`);
 await ev('đọc sách bằng giọng Turbo (Thục Đoan, diễn cảm 0,5 rồi 1,0)', `
   const S = Capacitor.Plugins.SherpaTts; const out = [];
   await S.loadBook({ bookId: 'e2e', bookTitle: 'Thử', author: '', chapters: [{ title: 'Chương 1', sentences: ['Xin chào các bạn.', '* * *', 'Hôm nay là ngày 12 tháng 11 năm 2026, trời mưa rất to.', 'Câu cuối cùng.'] }] });
