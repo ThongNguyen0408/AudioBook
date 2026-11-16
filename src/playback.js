@@ -13,6 +13,7 @@ export function init() {
       R.idx = idx; app.mark(idx);
     },
     onState(playing) { R.playing = playing; app.setPlayIcon(); },
+    onPrep(e) { R.tts = e; app.setPlayIcon(); },
     onEnded() { toast('Bạn đã nghe hết cuốn sách.'); },
     onSleep() { app.setSleep(null, false); toast('Hẹn giờ: đã tạm dừng'); },
     onError(msg) { toast(msg || 'Có lỗi khi đọc', true); },

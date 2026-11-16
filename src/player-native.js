@@ -17,6 +17,8 @@ export class NativePlayer {
     Sherpa.addListener('sleep', () => h.onSleep());
     Sherpa.addListener('error', e => h.onError(e.message));
     Sherpa.addListener('downloadProgress', e => h.onDownload?.(e));
+    // Giọng AI đang tạo: buffering = đang chờ (không có tiếng); ready/total = số câu đã tạo trước
+    Sherpa.addListener('prep', e => h.onPrep?.(e));
     this.askedPermission = false;
   }
 
@@ -63,6 +65,8 @@ export class NativePlayer {
   setExpressive(v) { return Sherpa.setOptions({ expressive: v }); }
   downloadVoice(id) { return Sherpa.downloadVoice({ id }); }
   deleteVoice(id) { return Sherpa.deleteVoice({ id }); }
+  /** Xoá âm thanh giọng AI đã tạo trước. */
+  clearPrepCache() { return Sherpa.clearPrepCache(); }
   preview(text) { return Sherpa.preview({ text: applyDict(text) }); }
 
   /** Nhạc nền: { type, volume (0..1), alone, preview }. */

@@ -157,7 +157,7 @@ class PlaybackService : Service() {
     private fun buildNotification() = NotificationCompat.Builder(this, CHANNEL)
         .setSmallIcon(android.R.drawable.ic_media_play)
         .setContentTitle(Player.bookTitle.ifEmpty { "AudioBook" })
-        .setContentText(Player.currentChapterTitle)
+        .setContentText(if (Player.playing && Player.prep?.buffering == true) "Đang tạo giọng… · " + Player.currentChapterTitle else Player.currentChapterTitle)
         .setContentIntent(openAppIntent())
         .setDeleteIntent(serviceIntent(ACTION_CLOSE, 4))
         .setOngoing(Player.playing)

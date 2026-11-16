@@ -15,6 +15,7 @@ import com.k2fsa.sherpa.onnx.OfflineTts
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
+import java.io.File
 import java.util.Locale
 import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
@@ -34,6 +35,11 @@ import kotlin.math.min
 interface Engine {
     fun speak(text: String, rate: Float, gen: Int, onDone: () -> Unit, onError: (String) -> Unit)
     fun prefetch(text: String, rate: Float) {}
+    /** Kế hoạch tạo trước: các câu sẽ đọc, theo thứ tự (câu đầu là câu đang/sắp đọc). */
+    fun plan(texts: List<String>, rate: Float) {}
+    /** Thời gian tạo / thời lượng âm thanh đo được (0 = không biết hoặc không cần tạo). */
+    val rtf: Float get() = 0f
+    fun setPrepListener(l: ((Prep) -> Unit)?) {}
     /** Âm lượng giọng đọc 0..1, độc lập với nhạc nền. */
     fun setVolume(v: Float) {}
     fun stop()
@@ -112,32 +118,207 @@ class SystemEngine(ctx: Context) : Engine {
 /* ------------------------------------------------------------------ */
 /* Phần chung của các giọng AI chạy trên máy: tạo âm thanh rồi tự phát  */
 /* ------------------------------------------------------------------ */
-abstract class PcmEngine : Engine {
-    // Một luồng tạo âm thanh (nặng), một luồng phát âm thanh, chạy song song:
-    // trong lúc câu này đang phát, câu sau đã được tạo sẵn.
+/** Tình trạng tạo giọng gửi lên giao diện. */
+data class Prep(
+    /** Đang phải chờ tạo giọng (không có tiếng). */
+    val buffering: Boolean,
+    /** Khi đang chờ: đã tạo trước được bao nhiêu phần trăm lượng cần (0 = đang tạo câu đầu). */
+    val waitPct: Int,
+    /** Số câu (tính từ câu đang đọc) đã tạo sẵn, trên tổng số câu định tạo trước. */
+    val ready: Int,
+    val total: Int,
+    /** Luồng tạo giọng đang chạy. */
+    val working: Boolean
+)
+
+/**
+ * Phần chung của các giọng AI chạy trên máy.
+ *
+ * Một luồng tạo âm thanh chạy trước luồng phát theo "kế hoạch" Player đưa xuống (các câu sắp đọc).
+ * Âm thanh đã tạo được lưu trên đĩa (thư mục cache), nên máy chậm có thể tạo trước cả chương
+ * lúc đang tạm dừng, nghe lại không phải tạo lại.
+ *
+ * Khi tới lượt một câu mà chưa tạo xong, bộ phát chờ và báo "đang tạo giọng". Nếu máy tạo chậm hơn
+ * tốc độ đọc (rtf > 1), nó chờ tới khi đủ âm thanh dự trữ để đọc liền mạch tới cuối kế hoạch
+ * (tối đa MAX_BUFFER_SEC giây dự trữ), thay vì cứ đọc một câu lại ngắt một lúc.
+ */
+abstract class PcmEngine(rtfHint: Float = 0f) : Engine {
     protected val synthExec = Executors.newSingleThreadExecutor()
     private val playExec = Executors.newSingleThreadExecutor()
-    private val cache = ConcurrentHashMap<String, Future<GeneratedAudio>>()
-
-    @Volatile private var activeGen = -1
-    @Volatile private var volume = 1f
-    private var track: AudioTrack? = null
-    private var trackRate = 0
 
     /** Tạo âm thanh cho một câu (chạy trên synthExec). Câu không có gì để đọc trả về mảng rỗng. */
     protected abstract fun synthesize(text: String, rate: Float): GeneratedAudio
     /** Giải phóng mô hình (chạy trên synthExec). */
     protected abstract fun releaseModel()
+    /** Tên thư mục lưu âm thanh đã tạo trên đĩa; null = chỉ giữ trong bộ nhớ. */
+    protected open val diskName: String? = null
+    /** Thông số khác làm âm thanh khác đi (ví dụ mức diễn cảm). */
+    protected open fun tag(): String = ""
+    /** false: mô hình không tự đọc nhanh/chậm, đổi tốc độ khi phát (giữ nguyên cao độ). */
+    protected open val modelSpeed: Boolean = true
 
-    private fun key(text: String, rate: Float) = "$rate|$text"
+    private class Job(val text: String, val rate: Float, val key: String)
 
-    private fun synth(text: String, rate: Float): Future<GeneratedAudio> =
-        synthExec.submit(Callable { synthesize(text, rate) })
-
-    override fun prefetch(text: String, rate: Float) {
-        if (cache.size > 4) cache.clear()
-        cache.getOrPut(key(text, rate)) { synth(text, rate) }
+    private val lock = java.lang.Object()
+    private var plan: List<Job> = emptyList()
+    private var urgent: Job? = null
+    private val mem = LinkedHashMap<String, GeneratedAudio>(16, 0.75f, true)
+    private val failed = HashMap<String, Throwable>()
+    private val secs = HashMap<String, Float>()
+    private var working = false
+    private var loopStarted = false
+    @Volatile private var closed = false
+    @Volatile private var rtfEma = rtfHint
+    @Volatile private var secPerChar = 0.075f
+    @Volatile private var buffering = false
+    @Volatile private var waitPct = 0
+    private var stores = 0
+    private var prepListener: ((Prep) -> Unit)? = null
+    private val dir: File? by lazy {
+        diskName?.let { n -> File(File(Player.app.cacheDir, CACHE_ROOT), n).also { it.mkdirs() } }
     }
+
+    @Volatile private var activeGen = -1
+    @Volatile private var volume = 1f
+    private var track: AudioTrack? = null
+    private var trackRate = 0
+    private var trackSpeed = 1f
+
+    override val rtf: Float get() = rtfEma
+    override fun setPrepListener(l: ((Prep) -> Unit)?) { prepListener = l }
+
+    private fun job(text: String, rate: Float): Job {
+        val r = if (modelSpeed) rate else 1f
+        return Job(text, r, sha1("${tag()}|$r|$text"))
+    }
+
+    /* ---------------- Luồng tạo giọng ---------------- */
+
+    private fun file(k: String) = dir?.let { File(it, "$k.pcm") }
+    /** Gọi khi đang giữ lock. */
+    private fun have(k: String) = mem.containsKey(k) || file(k)?.exists() == true
+
+    private fun ensureLoop() {
+        if (loopStarted) return
+        loopStarted = true
+        synthExec.execute { loop() }
+    }
+
+    private fun nextJob(): Job? {
+        urgent?.let { if (!have(it.key) && it.key !in failed) return it }
+        for (j in plan) if (!have(j.key) && j.key !in failed) return j
+        return null
+    }
+
+    private fun loop() {
+        while (!closed) {
+            val j = synchronized(lock) {
+                var n = nextJob()
+                while (n == null && !closed) { lock.wait(); n = nextJob() }
+                if (closed || n == null) return
+                working = true
+                n!!
+            }
+            notifyPrep()
+            val t0 = System.nanoTime()
+            try {
+                val a = synthesize(j.text, j.rate)
+                val dt = (System.nanoTime() - t0) / 1e9f
+                val dur = if (a.sampleRate > 0) a.samples.size / a.sampleRate.toFloat() else 0f
+                if (dur > 0.5f) {
+                    val r = dt / dur
+                    rtfEma = if (rtfEma <= 0f) r else rtfEma * 0.7f + r * 0.3f
+                    secPerChar = secPerChar * 0.8f + dur / j.text.length.coerceAtLeast(1) * 0.2f
+                }
+                store(j.key, a, dur)
+            } catch (e: Throwable) {
+                val cause = if (e is java.util.concurrent.ExecutionException) e.cause ?: e else e
+                synchronized(lock) { failed[j.key] = cause }
+            }
+            synchronized(lock) { working = false; lock.notifyAll() }
+            notifyPrep()
+        }
+    }
+
+    private fun store(k: String, a: GeneratedAudio, dur: Float) {
+        val f = file(k)
+        if (f != null) try { writePcm(f, a) } catch (_: Exception) {}
+        synchronized(lock) {
+            mem[k] = a; secs[k] = dur
+            while (mem.size > MEM_CAP) mem.remove(mem.keys.first())
+        }
+        if (f != null && ++stores % 25 == 0) try { trimDisk() } catch (_: Exception) {}
+    }
+
+    /** Độ dài (giây) của câu đã tạo; gọi khi đang giữ lock. */
+    private fun durOf(k: String): Float = secs.getOrPut(k) {
+        val f = file(k)
+        if (f == null || !f.exists()) 0f else try {
+            java.io.RandomAccessFile(f, "r").use { r -> val sr = r.readInt(); if (sr > 0) (f.length() - 4) / 2f / sr else 0f }
+        } catch (_: Exception) { 0f }
+    }
+
+    /** Tình trạng tạo trước: số câu liền nhau đã sẵn tính từ đầu kế hoạch. */
+    private fun notifyPrep() {
+        val l = prepListener ?: return
+        val p = synchronized(lock) {
+            var n = 0
+            while (n < plan.size && have(plan[n].key)) n++
+            Prep(buffering, waitPct, n, plan.size, working)
+        }
+        l(p)
+    }
+
+    /** Đã đủ âm thanh dự trữ để bắt đầu phát câu j chưa (0..100). Gọi khi đang giữ lock. */
+    private fun gatePct(j: Job): Int {
+        if (!have(j.key)) return 0
+        val i = plan.indexOfFirst { it.key == j.key }
+        val r = rtfEma
+        if (i < 0 || r <= 1f) return 100
+        // Không còn gì để tạo (đã tạo hết, hoặc các câu còn lại bị lỗi): phát luôn
+        if (!working && nextJob() == null) return 100
+        var ahead = 0f; var k = i
+        while (k < plan.size && (have(plan[k].key) || plan[k].key in failed)) { ahead += durOf(plan[k].key); k++ }
+        if (k >= plan.size) return 100
+        var rest = ahead
+        for (m in k until plan.size) rest += plan[m].text.length * secPerChar
+        val need = min(rest * (1f - 1f / r), MAX_BUFFER_SEC).coerceAtLeast(1f)
+        return (ahead / need * 100f).toInt().coerceIn(0, 100)
+    }
+
+    /** Chờ câu j sẵn sàng (và đủ dự trữ nếu đã phải chờ). null nếu người dùng đã dừng/nhảy câu. */
+    private fun waitFor(j: Job, gen: Int): GeneratedAudio? {
+        var stalled = false
+        try {
+            while (true) {
+                if (gen != activeGen) return null
+                var err: Throwable? = null; var ready = false; var pct = 100
+                synchronized(lock) {
+                    err = failed[j.key]
+                    ready = have(j.key)
+                    if (!ready) stalled = true
+                    if (stalled) pct = gatePct(j)
+                }
+                val e = err
+                if (e != null) throw e
+                if (ready && pct >= 100) break
+                if (!buffering || waitPct != pct) { buffering = true; waitPct = pct; notifyPrep() }
+                synchronized(lock) { lock.wait(400) }
+            }
+        } finally {
+            if (buffering) { buffering = false; waitPct = 0; notifyPrep() }
+        }
+        val a = synchronized(lock) { mem[j.key] }
+        return a ?: file(j.key)?.let { readPcm(it) } ?: throw IllegalStateException("Mất âm thanh đã tạo")
+    }
+
+    override fun plan(texts: List<String>, rate: Float) {
+        val list = (if (diskName == null) texts.take(4) else texts).map { job(it, rate) }
+        synchronized(lock) { plan = list; if (list.isNotEmpty()) ensureLoop(); lock.notifyAll() }
+        notifyPrep()
+    }
+
+    /* ---------------- Phát ---------------- */
 
     override fun setVolume(v: Float) {
         volume = v.coerceIn(0f, 1f)
@@ -146,14 +327,20 @@ abstract class PcmEngine : Engine {
 
     override fun speak(text: String, rate: Float, gen: Int, onDone: () -> Unit, onError: (String) -> Unit) {
         activeGen = gen
-        val fut = cache.remove(key(text, rate)) ?: synth(text, rate)
+        val j = job(text, rate)
+        synchronized(lock) { failed.remove(j.key); urgent = j; ensureLoop(); lock.notifyAll() }
+        val speed = if (modelSpeed) 1f else rate
         playExec.execute {
             try {
-                val audio = fut.get()
+                if (gen != activeGen) return@execute
+                val audio = waitFor(j, gen) ?: return@execute
                 if (gen != activeGen) return@execute
                 // Câu không có chữ đọc được (ví dụ "* * *"): bỏ qua, không coi là lỗi
                 if (audio.samples.isEmpty()) { onDone(); return@execute }
                 val t = ensureTrack(audio.sampleRate)
+                if (speed != trackSpeed) {
+                    try { t.playbackParams = t.playbackParams.setSpeed(speed).setPitch(1f); trackSpeed = speed } catch (_: Exception) {}
+                }
                 if (t.playState != AudioTrack.PLAYSTATE_PLAYING) t.play()
                 write(t, audio.samples, gen)
                 // Nghỉ ngắn giữa hai câu cho tự nhiên
@@ -199,22 +386,73 @@ abstract class PcmEngine : Engine {
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
         t.setVolume(volume)
-        track = t; trackRate = rate
+        track = t; trackRate = rate; trackSpeed = 1f
         return t
     }
 
     override fun stop() {
         activeGen = -1
-        cache.clear()
+        synchronized(lock) { urgent = null; failed.clear(); lock.notifyAll() }
         // flush() giải phóng bộ đệm để luồng phát đang chờ ghi thoát ra ngay
         try { track?.pause(); track?.flush() } catch (_: Exception) {}
     }
 
     override fun release() {
         stop()
+        closed = true
+        synchronized(lock) { plan = emptyList(); lock.notifyAll() }
         playExec.execute { try { track?.release() } catch (_: Exception) {}; track = null }
         synthExec.execute { try { releaseModel() } catch (_: Throwable) {} }
         playExec.shutdown(); synthExec.shutdown()
+    }
+
+    companion object {
+        const val CACHE_ROOT = "tts-ahead"
+        private const val MEM_CAP = 8
+        private const val MAX_BUFFER_SEC = 90f
+        private const val DISK_MAX = 700L * 1024 * 1024
+        private const val DISK_KEEP = 500L * 1024 * 1024
+
+        private fun sha1(s: String): String =
+            java.security.MessageDigest.getInstance("SHA-1").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
+
+        /** Lưu âm thanh dạng 16 bit (một nửa dung lượng so với float). Ghi tệp tạm rồi đổi tên để không đọc phải tệp dở. */
+        private fun writePcm(f: File, a: GeneratedAudio) {
+            val bb = java.nio.ByteBuffer.allocate(4 + a.samples.size * 2)
+            bb.putInt(a.sampleRate)
+            bb.order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            for (x in a.samples) bb.putShort((x.coerceIn(-1f, 1f) * 32767f).toInt().toShort())
+            val tmp = File(f.parentFile, f.name + ".tmp")
+            tmp.writeBytes(bb.array())
+            if (!tmp.renameTo(f)) tmp.delete()
+        }
+
+        private fun readPcm(f: File): GeneratedAudio? {
+            if (!f.exists()) return null
+            val bb = java.nio.ByteBuffer.wrap(f.readBytes())
+            val sr = bb.int
+            bb.order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            val out = FloatArray(bb.remaining() / 2)
+            for (i in out.indices) out[i] = bb.short / 32767f
+            f.setLastModified(System.currentTimeMillis())
+            return GeneratedAudio(out, sr)
+        }
+
+        /** Giữ thư mục âm thanh đã tạo dưới DISK_MAX: xoá tệp cũ nhất trước. */
+        private fun trimDisk() {
+            val root = File(Player.app.cacheDir, CACHE_ROOT)
+            val files = root.walkTopDown().filter { it.isFile }.toMutableList()
+            var total = files.sumOf { it.length() }
+            if (total <= DISK_MAX) return
+            files.sortBy { it.lastModified() }
+            for (f in files) { if (total <= DISK_KEEP) break; total -= f.length(); f.delete() }
+        }
+
+        /** Dung lượng âm thanh đã tạo trước (byte). */
+        fun diskUsage(ctx: Context): Long =
+            File(ctx.cacheDir, CACHE_ROOT).walkTopDown().filter { it.isFile }.sumOf { it.length() }
+
+        fun clearDisk(ctx: Context) { File(ctx.cacheDir, CACHE_ROOT).deleteRecursively() }
     }
 }
 

@@ -428,8 +428,15 @@ class TurboModel(ctx: Context, dir: File, dictFile: File) {
     }
 }
 
-class TurboEngine(private val ctx: Context, private val dir: File, private val speaker: Int) : PcmEngine() {
+class TurboEngine(private val ctx: Context, private val dir: File, private val speaker: Int) :
+    PcmEngine(VoiceManager.packSpeed(ctx, VoiceManager.TURBO_ID)) {
     private val model: Future<TurboModel> = synthExec.submit(Callable { TurboModel(ctx, dir, VoiceManager.turboDict(ctx)) })
+
+    // Âm thanh đã tạo lưu theo người đọc; mức diễn cảm nằm trong khoá của từng câu.
+    // Mô hình không có tham số tốc độ: đổi tốc độ khi phát nên đổi tốc độ không phải tạo lại.
+    override val diskName get() = "turbo-$speaker"
+    override fun tag() = "t" + Player.turboTemp
+    override val modelSpeed get() = false
 
     override fun synthesize(text: String, rate: Float): GeneratedAudio =
         generate(model.get(), text, speaker, Player.turboTemp)

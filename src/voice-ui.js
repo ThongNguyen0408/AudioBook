@@ -59,9 +59,8 @@ async function renderVoices() {
     const sp = v.installed && v.speed > 0 ? v.speed.toFixed(2).replace('.', ',') : '';
     const speed = !sp ? '' : v.kind === 'turbo'
       ? `<p class="hint">Trên máy này, tạo 1 giây giọng đọc mất ${sp} giây. ${
-          v.speed <= 0.85 ? 'Máy đủ nhanh để đọc liền mạch.'
-          : v.speed <= 1.1 ? 'Sát ngưỡng: thỉnh thoảng có thể ngắt nhẹ giữa các câu.'
-          : 'Máy này chưa đủ nhanh cho giọng Turbo, sẽ bị ngắt giữa các câu. Nên dùng bản Nhanh (Nano).'}</p>`
+          v.speed <= 0.8 ? 'Máy đủ nhanh để đọc liền mạch.'
+          : 'Máy tạo giọng chậm hơn tốc độ đọc, nên app tự tạo trước cả phần đang nghe (kể cả lúc tạm dừng) và chờ đủ rồi mới đọc để không bị ngắt. Lúc chờ, nút phát có vòng xoay "Đang tạo giọng". Muốn nghe ngay thì dùng bản Nhanh (Nano).'}</p>`
       : `<p class="hint">Trên máy này, ở mức chất lượng cao, tạo 1 giây giọng đọc mất ${sp} giây. ${
           v.speed <= 0.85 ? 'Máy đủ nhanh: app dùng mức chất lượng cao.'
           : v.speed <= 1.7 ? 'Chưa đủ nhanh để đọc liền mạch, nên app dùng mức nhanh (chất lượng giảm nhẹ).'
@@ -90,7 +89,10 @@ async function renderVoices() {
       ${expr}
       <div class="vbtns">${btns}</div></div>`;
   }).join('')}</div>
-  <div class="vbtns" style="margin-top:4px"><button class="btn sm" type="button" data-preview><svg class="ic"><use href="#i-play"/></svg>Nghe thử</button></div>`;
+  <div class="vbtns" style="margin-top:4px"><button class="btn sm" type="button" data-preview><svg class="ic"><use href="#i-play"/></svg>Nghe thử</button></div>
+  ${r.cacheMb > 0 ? `<p class="hint">Giọng AI đã tạo trước: ${r.cacheMb} MB (tự xoá phần cũ khi quá 700 MB).
+    <button class="btn sm ghost" type="button" id="prepClear">Xoá</button></p>` : ''}`;
+  $('#prepClear')?.addEventListener('click', async () => { await player.clearPrepCache?.(); renderVoices(); });
 
   $('#spkSel')?.addEventListener('change', e => player.useVoice(r.current, +e.target.value));
   $('#exprSeg')?.addEventListener('click', async e => {

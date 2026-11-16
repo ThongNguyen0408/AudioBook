@@ -281,11 +281,13 @@ class NanoModel(ctx: Context, dir: File) {
     }
 }
 
-class NanoEngine(private val ctx: Context, private val dir: File, private val speaker: Int) : PcmEngine() {
+class NanoEngine(private val ctx: Context, private val dir: File, private val speaker: Int) :
+    PcmEngine(VoiceManager.nanoSpeed(ctx).let { if (VoiceManager.nanoSteps(ctx) == 16) it else it / 2 }) {
     // Nạp 4 đồ thị ONNX (~280 MB) mất vài giây, làm ở luồng nền
     private val model: Future<NanoModel> = synthExec.submit(Callable { NanoModel(ctx, dir) })
 
     private val steps = VoiceManager.nanoSteps(ctx)
+    override val diskName get() = "nano-$speaker-$steps"
 
     override fun synthesize(text: String, rate: Float): GeneratedAudio = generate(model.get(), text, speaker, rate, steps)
     override fun releaseModel() { model.get().close() }

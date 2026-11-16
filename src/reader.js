@@ -111,8 +111,10 @@ function updateReadInfo() {
   $('#pageLbl').textContent = paged ? `${pg.page + 1}/${pg.pages}` : `${R.idx + 1}/${R.sents.length}`;
   $('#bookPctLbl').textContent = app.bookPct(R.meta) + '%';
   $('#rChPrev').disabled = R.ch === 0; $('#rChNext').disabled = R.ch >= R.prep.length - 1;
-  const lb = $('#listenBtn');
-  lb.innerHTML = R.playing
+  const lb = $('#listenBtn'), ts = ttsStatus();
+  lb.innerHTML = R.playing && ts.buf
+    ? `<span class="spin" aria-hidden="true"></span><span>${ts.short}</span>`
+    : R.playing
     ? '<svg class="ic"><use href="#i-pause"/></svg><span>Tạm dừng nghe</span>'
     : `<svg class="ic st"><use href="#i-headphones"/></svg><span>${paged ? 'Nghe từ trang này' : 'Nghe từ đây'}</span>`;
 }
@@ -269,10 +271,29 @@ function goTo(ch, idx) {
   if (ch !== R.ch) renderChapter(ch, false);
   if (R.playing) app.player.play(ch, idx); else { R.idx = idx; mark(idx, true); }
 }
+/**
+ * Tình trạng giọng AI (chỉ giọng chạy trên máy): đang chờ tạo giọng, hoặc đang tạo trước cả phần cho máy chậm.
+ * buf = đang chờ, không có tiếng; text = dòng mô tả; short = bản ngắn cho nút.
+ */
+export function ttsStatus() {
+  const t = R.tts;
+  const mine = t && (!t.bookId || !R.meta || t.bookId === R.meta.id);
+  const buf = !!(mine && R.playing && t.buffering);
+  if (buf) return { buf, short: t.pct > 0 ? `Đang tạo giọng ${t.pct}%` : 'Đang tạo giọng…',
+    text: t.pct > 0 ? `Máy đang tạo trước giọng đọc để nghe liền mạch… ${t.pct}%` : 'Đang tạo giọng đọc…' };
+  if (mine && t.working && t.total > 6 && t.ready < t.total)
+    return { buf, short: '', text: `Đang tạo trước phần này: ${t.ready}/${t.total} câu` };
+  return { buf, short: '', text: '' };
+}
+
 function setPlayIcon() {
-  const b = $('#playBtn');
+  const b = $('#playBtn'), ts = ttsStatus();
   b.innerHTML = `<svg class="ic"><use href="#i-${R.playing ? 'pause' : 'play'}"/></svg>`;
-  b.setAttribute('aria-label', R.playing ? 'Tạm dừng' : 'Phát');
+  b.setAttribute('aria-label', ts.buf ? 'Đang tạo giọng, bấm để tạm dừng' : R.playing ? 'Tạm dừng' : 'Phát');
+  b.classList.toggle('buffering', ts.buf);
+  const pl = $('#ttsPrep');
+  pl.hidden = !ts.text;
+  if (ts.text) pl.innerHTML = `<span class="spin${ts.buf ? '' : ' soft'}" aria-hidden="true"></span>${ts.text}`;
   $('#readView').classList.toggle('playing', R.playing);
   updateReadInfo();
   app.renderMini?.();

@@ -40,6 +40,8 @@ object Player {
     private var engineKey = ""
     private var errorsInRow = 0
 
+    private const val SLOW_RTF = 0.8f
+
     private var sleepAt = 0L
     private var sleepEndOfChapter = false
 
@@ -154,7 +156,7 @@ object Player {
     /* ---------------- Vòng đọc ---------------- */
 
     private fun jumpTo(c: Int, i: Int) {
-        if (playing) play(c, i) else { ch = c; idx = i; emitProgress() }
+        if (playing) play(c, i) else { ch = c; idx = i; emitProgress(); planPaused() }
     }
 
     private fun pauseNow() {
@@ -162,6 +164,30 @@ object Player {
         playing = false; gen++
         engine?.stop()
         emitState()
+        planPaused()
+    }
+
+    /**
+     * Máy tạo giọng chậm hơn tốc độ đọc: tạo trước cả phần (chương) đang nghe, kể cả lúc tạm dừng,
+     * để lúc nghe không bị ngắt. Máy đủ nhanh chỉ cần tạo trước vài câu khi đang phát.
+     */
+    private fun isSlow(e: Engine) = e.rtf > SLOW_RTF
+
+    private fun planTexts(e: Engine): List<String> {
+        val s = chapters.getOrNull(ch)?.sentences ?: return emptyList()
+        val slow = isSlow(e)
+        val limit = if (slow) 800 else 6
+        val out = ArrayList<String>()
+        for (i in idx.coerceAtLeast(0) until s.size) { if (out.size >= limit) break; out += s[i] }
+        val next = chapters.getOrNull(ch + 1)?.sentences.orEmpty()
+        // Thêm vài câu đầu phần sau để sang phần mới không bị khựng
+        out += next.take((if (slow) 6 else limit - out.size).coerceAtLeast(0))
+        return out
+    }
+
+    private fun planPaused() {
+        val e = engine ?: return
+        e.plan(if (isSlow(e)) planTexts(e) else emptyList(), rate)
     }
 
     private fun engine(): Engine {
@@ -179,6 +205,7 @@ object Player {
                 else -> SystemEngine(app)
             }
             engine!!.setVolume(voiceVolume)
+            engine!!.setPrepListener { p -> main.post { emitPrep(p) } }
             engineKey = key
         }
         return engine!!
@@ -219,14 +246,8 @@ object Player {
                     else { idx++; speakCurrent() }
                 }
             })
-        // Tạo sẵn câu kế tiếp để không bị khựng
-        nextText()?.let { eng.prefetch(it, rate) }
-    }
-
-    private fun nextText(): String? {
-        val s = chapters[ch].sentences
-        if (idx + 1 < s.size) return s[idx + 1]
-        return chapters.getOrNull(ch + 1)?.sentences?.firstOrNull()
+        // Tạo sẵn các câu kế tiếp để không bị khựng
+        eng.plan(planTexts(eng), rate)
     }
 
     /* ---------------- Sự kiện ---------------- */
@@ -244,6 +265,18 @@ object Player {
         Ambient.onNarration(playing)
         val o = JSObject(); o.put("playing", playing)
         emit("state", o)
+        onChange?.invoke()
+    }
+
+    /** Tình trạng tạo giọng: đang chờ tạo (hiện vòng xoay), đã tạo trước bao nhiêu câu. */
+    var prep: Prep? = null; private set
+    private fun emitPrep(p: Prep) {
+        prep = p
+        val o = JSObject()
+        o.put("buffering", p.buffering && playing); o.put("pct", p.waitPct)
+        o.put("ready", p.ready); o.put("total", p.total); o.put("working", p.working)
+        o.put("bookId", bookId); o.put("ch", ch)
+        emit("prep", o)
         onChange?.invoke()
     }
 

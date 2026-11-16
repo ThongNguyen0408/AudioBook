@@ -229,10 +229,10 @@ function heroCard(m, kind) {
       ${kind === 'new' ? `<p class="hero-ch">${(m.chLen || []).length} phần · đọc ~${Math.max(1, Math.round((app.bookChars?.(m) || 0) / 1000))} phút</p>`
         : `${m.chTitle ? `<p class="hero-ch">${esc(m.chTitle)}</p>` : ''}
       <div class="hero-prog"><span class="bar"><i style="width:${Math.max(2, pct)}%"></i></span><span>${pct}% · ${leftLabel(m)}</span></div>`}
-      <div class="hero-btns">
-        <button class="btn primary" type="button" data-open="${m.id}"><svg class="ic st"><use href="#i-book-open"/></svg>${kind === 'new' ? 'Đọc' : 'Đọc tiếp'}</button>
-        <button class="btn" type="button" data-open="${m.id}" data-autoplay="1"><svg class="ic st"><use href="#i-headphones"/></svg>${playing ? 'Đang nghe' : 'Nghe'}</button>
-      </div>
+    </div>
+    <div class="hero-btns">
+      <button class="btn primary" type="button" data-open="${m.id}"><svg class="ic st"><use href="#i-book-open"/></svg>${kind === 'new' ? 'Đọc' : 'Đọc tiếp'}</button>
+      <button class="btn" type="button" data-open="${m.id}" data-autoplay="1"><svg class="ic st"><use href="#i-headphones"/></svg>${playing ? 'Đang nghe' : 'Nghe'}</button>
     </div>
   </article>`;
 }
@@ -511,6 +511,8 @@ function renderMini() {
   btn.style.setProperty('--p', pctOf(m));
   const playing = !!(R.meta && R.meta.id === m.id && R.playing);
   btn.classList.toggle('playing', playing);
+  const buf = playing && !!R.tts?.buffering && (!R.tts.bookId || R.tts.bookId === m.id);
+  btn.classList.toggle('buffering', buf);
   $('#miniState').innerHTML = `<svg class="ic"><use href="#i-${playing ? 'pause' : 'play'}"/></svg>`;
   btn.dataset.id = m.id;
   btn.setAttribute('aria-label', `${playing ? 'Đang nghe' : 'Nghe tiếp'}: ${m.title}`);

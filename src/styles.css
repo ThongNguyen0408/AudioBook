@@ -593,9 +593,15 @@ body.selecting .tabbar{display:none}
 .shelf-card b{font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .shelf-card small{font-size:12.5px;color:var(--muted)}
 @media (min-width:640px){.home-row{flex-direction:row;align-items:center}.goal-card{width:auto;flex:0 0 260px}.quick{flex:1}}
-.hero-btns{flex-wrap:nowrap}
-.hero-btns .btn{flex:1 1 0;min-width:0;padding:9px 10px;font-size:13.5px;gap:6px}
-.hero-btns .btn .ic{width:17px;height:17px}
+.hero-btns{grid-column:1/-1;flex-wrap:wrap;margin-top:0}
+.hero-btns .btn{flex:1 1 130px;min-width:0;padding:10px 12px;font-size:14px;gap:6px;white-space:nowrap;justify-content:center}
+.hero-btns .btn .ic{width:17px;height:17px;flex:none}
+/* Đầu trang chủ: lời chào một dòng riêng, tên app và các nút cùng hàng bên dưới (chữ hệ thống cỡ lớn vẫn không chồng nhau) */
+#pgHome .top{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:12px;row-gap:2px}
+#pgHome .top .brand{display:contents}
+#pgHome .hello{grid-column:1/-1}
+#pgHome .brand h1{grid-column:1;min-width:0}
+#pgHome .top-r{grid-column:2;grid-row:2}
 
 /* ---------- Cài đặt: bảng trượt từ dưới lên, các mục là thẻ bo tròn ---------- */
 #setDrawer.set-sheet{top:auto;left:0;right:0;bottom:0;margin:0 auto;width:auto;max-width:560px;height:min(90vh,920px);
@@ -662,3 +668,20 @@ body.selecting .tabbar{display:none}
 #setDrawer .vitem{background:var(--surface-2);border-color:transparent}
 #setDrawer .vitem.sel{background:var(--accent-soft);border-color:var(--accent)}
 #setDrawer .vd-list{background:var(--surface-2)}
+
+/* ---------- Giọng AI đang tạo: vòng xoay ở nút phát, trình phát mini và dòng trạng thái ---------- */
+.spin{display:inline-block;width:14px;height:14px;flex:none;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:spin .8s linear infinite;vertical-align:-2px}
+.spin.soft{opacity:.55;animation-duration:1.6s}
+.tts-prep{margin:0;display:flex;align-items:center;justify-content:center;gap:8px;font-size:12.5px;color:var(--rmuted);text-align:center;font-variant-numeric:tabular-nums}
+.tts-prep[hidden]{display:none}
+.play.buffering{position:relative}
+.play.buffering::after{content:"";position:absolute;inset:-5px;border-radius:50%;border:3px solid var(--accent);border-right-color:transparent;border-bottom-color:transparent;animation:spin .9s linear infinite}
+.listen-btn .spin{width:16px;height:16px}
+.mini.buffering .mini-ring{background:conic-gradient(var(--accent) 0 25%,var(--surface-3) 0);animation:spin .9s linear infinite}
+.mini.buffering .mini-cover .cover{animation:none}
+@media (prefers-reduced-motion:reduce){.spin,.play.buffering::after,.mini.buffering .mini-ring{animation:spin 1.6s linear infinite!important}}
+/* Màn hình hẹp / chữ hệ thống cỡ lớn: tên app nhỏ lại, nút sáng/tối gọn hơn, không đè lên nhau */
+#pgHome .brand h1{font-size:clamp(24px,8.6vw,32px);white-space:nowrap}
+/* Hẹp: nút sáng/tối chỉ còn một nút (giao diện kia), bấm là đổi */
+@media (max-width:360px){#pgHome .theme-pill{padding:2px}#pgHome .theme-pill button{width:34px;height:34px}
+  #pgHome .theme-pill button[aria-pressed="true"]{display:none}#pgHome .round-btn{width:40px;height:40px}#pgHome .top-r{gap:6px}}

@@ -162,6 +162,8 @@ public class SherpaTtsPlugin extends Plugin {
             res.put("current", Player.INSTANCE.getVoiceId());
             res.put("speaker", Player.INSTANCE.getSpeaker());
             res.put("expressive", Player.INSTANCE.getTurboTemp());
+            // Âm thanh giọng AI đã tạo trước (lưu trong bộ nhớ đệm của app)
+            res.put("cacheMb", Math.round(PcmEngine.Companion.diskUsage(getContext()) / 1048576.0));
             call.resolve(res);
         });
     }
@@ -195,6 +197,15 @@ public class SherpaTtsPlugin extends Plugin {
         Player.INSTANCE.onVoiceDeleted(id);
         io.execute(() -> {
             VoiceManager.INSTANCE.delete(getContext(), id);
+            PcmEngine.Companion.clearDisk(getContext());
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void clearPrepCache(PluginCall call) {
+        io.execute(() -> {
+            PcmEngine.Companion.clearDisk(getContext());
             call.resolve();
         });
     }
