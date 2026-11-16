@@ -8,7 +8,11 @@ import android.os.Handler
 import android.os.Looper
 import com.getcapacitor.JSObject
 
-data class Chapter(val title: String, val sentences: List<String>)
+/**
+ * Một chương. sentences = null nghĩa là chữ chưa được gửi sang (sách rất lớn: JavaScript chỉ gửi
+ * các chương quanh chỗ đang nghe, xem ensureText/fillText) để không hết bộ nhớ.
+ */
+class Chapter(val title: String, @Volatile var sentences: List<String>?)
 
 /**
  * Bộ não phát sách. Giữ cuốn sách đang nghe, vị trí (chương, câu), tốc độ, giọng,
@@ -45,6 +49,14 @@ object Player {
 
     private const val SLOW_RTF = 0.8f
 
+    /* Sách lớn: chữ được gửi dần theo từng đoạn chương */
+    private var lazyText = false
+    private var askedCh = -1
+    private var askedAt = 0L
+    private var waitText = false
+    /** Giữ tối đa khoảng này ký tự trong bộ nhớ (≈ 5 MB). */
+    private const val KEEP_CHARS = 2_500_000
+
     private var sleepAt = 0L
     private var sleepEndOfChapter = false
 
@@ -77,14 +89,63 @@ object Player {
     /* ---------------- Lệnh từ JavaScript / thông báo ---------------- */
 
     fun load(id: String, title: String, by: String, chs: List<Chapter>) { main.post {
-        if (id == bookId && playing) { chapters = chs; return@post } // đang nghe nền chính cuốn này
+        lazyText = chs.any { it.sentences == null }; askedCh = -1
+        if (id == bookId && playing) { chapters = chs; ensureText(); return@post } // đang nghe nền chính cuốn này
         if (playing) pauseNow()
         if (id != bookId) stopFile()
         bookId = id; bookTitle = title; author = by; chapters = chs
         val (c, i) = savedPosition(id) ?: (0 to 0)
         ch = c.coerceIn(0, (chs.size - 1).coerceAtLeast(0)); idx = i
+        ensureText()
         onChange?.invoke()
     } }
+
+    /** JavaScript gửi chữ của một đoạn chương (sách lớn). */
+    fun fillText(id: String, part: Map<Int, List<String>>) { main.post {
+        if (id != bookId) return@post
+        for ((c, s) in part) chapters.getOrNull(c)?.sentences = s
+        askedCh = -1
+        trimText()
+        if (waitText && playing) { waitText = false; speakCurrent() }
+        else if (!playing) planPaused()
+        ensureText()
+    } }
+
+    /** Hỏi JavaScript chữ của chương đang nghe và vài chương kế tiếp nếu chưa có. */
+    private fun ensureText() {
+        if (!lazyText || chapters.isEmpty()) return
+        val need = (ch..ch + 2).firstOrNull { it in chapters.indices && chapters[it].sentences == null }
+            ?: (ch - 1).takeIf { it >= 0 && chapters[it].sentences == null } ?: return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (need == askedCh && now - askedAt < 3000) return
+        askedCh = need; askedAt = now
+        val o = JSObject(); o.put("bookId", bookId); o.put("ch", need)
+        emit("needText", o)
+    }
+
+    /** Bỏ chữ của các chương xa chỗ đang nghe khi giữ quá nhiều. */
+    private fun trimText() {
+        if (!lazyText) return
+        var total = 0L
+        for (c in chapters) c.sentences?.let { s -> for (x in s) total += x.length }
+        if (total <= KEEP_CHARS) return
+        val order = chapters.indices.filter { chapters[it].sentences != null && (it < ch - 1 || it > ch + 3) }
+            .sortedByDescending { if (it < ch) (ch - it) * 4 else it - ch } // chương đã qua bỏ trước
+        for (c in order) {
+            if (total <= KEEP_CHARS) break
+            chapters[c].sentences?.let { s -> for (x in s) total -= x.length }
+            chapters[c].sentences = null
+        }
+    }
+
+    /** Chương cần đọc chưa có chữ: chờ JavaScript gửi (hỏi lại mỗi 3 giây). */
+    private fun waitForText() {
+        waitText = true
+        emitProgress()
+        askedCh = -1; ensureText()
+        val myGen = gen
+        main.postDelayed({ if (myGen == gen && playing && waitText) { waitText = false; speakCurrent() } }, 3000)
+    }
 
     fun play(c: Int = ch, i: Int = idx) { main.post {
         if (chapters.isEmpty()) return@post
@@ -168,7 +229,7 @@ object Player {
 
     private fun pauseNow() {
         if (!playing) return
-        playing = false; gen++
+        playing = false; gen++; waitText = false
         engine?.stop()
         try { mp?.pause() } catch (_: Exception) {}
         main.removeCallbacks(ticker)
@@ -235,20 +296,21 @@ object Player {
         if (sleepAt in 1..System.currentTimeMillis()) {
             sleepAt = 0; pauseNow(); emit("sleep", JSObject()); return
         }
-        var sents = chapters[ch].sentences
+        var sents = chapters[ch].sentences ?: return waitForText()
         while (idx >= sents.size) {
             if (ch >= chapters.size - 1) {
                 idx = (sents.size - 1).coerceAtLeast(0)
                 pauseNow(); emit("ended", JSObject()); return
             }
             ch++; idx = 0
-            sents = chapters[ch].sentences
             if (sleepEndOfChapter) {
                 sleepEndOfChapter = false
                 emitProgress(); pauseNow(); emit("sleep", JSObject()); return
             }
+            sents = chapters[ch].sentences ?: return waitForText()
         }
         emitProgress()
+        ensureText()
         // Chương này đã được xuất thành tệp (đúng giọng đang chọn): phát tệp, máy không phải tạo giọng
         fileFor(ch)?.let { if (playFile(it)) return }
         stopFile()

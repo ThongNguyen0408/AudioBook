@@ -122,10 +122,22 @@ async function exportDialog(id) {
   paint();
 }
 
+/** Tối đa số ký tự mỗi lần xuất (≈ 30 giờ nghe). */
+const EXPORT_MAX_CHARS = 1_500_000;
+
 async function startExport(D, todo) {
   const [voice, spk] = D.voice.split(':');
   const r = await voiceOptions();
   const v = r.list.find(x => x.id === voice && x.spk === +spk);
+  // Gửi quá nhiều chữ một lần làm máy hết bộ nhớ (sách vài nghìn chương): xuất từng phần
+  let chars = 0;
+  for (const i of todo) for (const x of D.prep[i].flat) chars += x.length;
+  if (chars > EXPORT_MAX_CHARS) {
+    let n = 0, c = 0;
+    for (const i of todo) { for (const x of D.prep[i].flat) c += x.length; if (c > EXPORT_MAX_CHARS) break; n++; }
+    toast(`Phần đã chọn quá dài cho một lần xuất. Hãy chọn khoảng ${Math.max(1, n)} chương mỗi lần.`, true);
+    return;
+  }
   try {
     await app.player.exportStart({
       bookId: D.id, title: D.meta.title || '', author: D.meta.author || '',

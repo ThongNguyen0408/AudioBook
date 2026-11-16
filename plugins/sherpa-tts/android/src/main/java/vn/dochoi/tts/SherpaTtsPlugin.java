@@ -93,13 +93,38 @@ public class SherpaTtsPlugin extends Plugin {
             List<Chapter> list = new ArrayList<>(arr.length());
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.getJSONObject(i);
-                JSONArray s = o.getJSONArray("sentences");
-                List<String> sents = new ArrayList<>(s.length());
-                for (int k = 0; k < s.length(); k++) sents.add(s.getString(k));
+                // Sách lớn: chỉ có tên chương, chữ được gửi dần qua fillText
+                JSONArray s = o.optJSONArray("sentences");
+                List<String> sents = null;
+                if (s != null) {
+                    sents = new ArrayList<>(s.length());
+                    for (int k = 0; k < s.length(); k++) sents.add(s.getString(k));
+                }
                 list.add(new Chapter(o.optString("title"), sents));
             }
             Player.INSTANCE.load(
                 str(call, "bookId"), str(call, "bookTitle"), str(call, "author"), list);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Dữ liệu sách không hợp lệ: " + e.getMessage());
+        }
+    }
+
+    /** Chữ của một đoạn chương (sách lớn): { bookId, chapters: [{ ch, sentences }] }. */
+    @PluginMethod
+    public void fillText(PluginCall call) {
+        JSArray arr = call.getArray("chapters");
+        if (arr == null) { call.reject("Thiếu danh sách chương"); return; }
+        try {
+            java.util.Map<Integer, List<String>> part = new java.util.HashMap<>();
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.getJSONObject(i);
+                JSONArray s = o.getJSONArray("sentences");
+                List<String> sents = new ArrayList<>(s.length());
+                for (int k = 0; k < s.length(); k++) sents.add(s.getString(k));
+                part.put(o.getInt("ch"), sents);
+            }
+            Player.INSTANCE.fillText(str(call, "bookId"), part);
             call.resolve();
         } catch (Exception e) {
             call.reject("Dữ liệu sách không hợp lệ: " + e.getMessage());

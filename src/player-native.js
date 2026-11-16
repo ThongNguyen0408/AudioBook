@@ -7,6 +7,10 @@ import { applyDict } from './voice-dict.js';
 
 export const isNative = Capacitor.isNativePlatform();
 const Sherpa = registerPlugin('SherpaTts');
+/** Sách quá số ký tự này thì gửi chữ dần (≈ 3 MB). */
+const LAZY_CHARS = 1_500_000;
+/** Mỗi lần gửi khoảng chừng này ký tự (≈ 8 giờ nghe). */
+const AHEAD_CHARS = 400_000;
 
 export class NativePlayer {
   constructor(h) {
@@ -19,22 +23,41 @@ export class NativePlayer {
     Sherpa.addListener('downloadProgress', e => h.onDownload?.(e));
     // Giọng AI đang tạo: buffering = đang chờ (không có tiếng); ready/total = số câu đã tạo trước
     Sherpa.addListener('prep', e => h.onPrep?.(e));
+    // Sách lớn: Kotlin hỏi chữ của chương sắp đọc
+    Sherpa.addListener('needText', e => this.sendText(e.bookId, e.ch));
     this.askedPermission = false;
   }
 
   get kind() { return 'native'; }
 
   /**
-   * Gửi toàn bộ câu của cuốn sách sang Kotlin (một lần mỗi khi mở sách).
+   * Gửi câu của cuốn sách sang Kotlin (mỗi khi mở sách).
    * Câu gửi đi đã qua từ điển "Sửa cách đọc" (voice-dict.js); chữ hiển thị không đổi,
    * số câu giữ nguyên nên vị trí (chương, câu) vẫn khớp.
+   * Sách rất lớn (vài nghìn chương) gửi cả một lần sẽ làm máy hết bộ nhớ và app bị tắt:
+   * khi đó chỉ gửi tên chương, chữ được gửi dần theo đoạn khi Kotlin hỏi (sự kiện needText).
    */
   async load(bookId, meta, prepared) {
     this.last = { bookId, meta, prepared };
+    let total = 0;
+    for (const p of prepared) for (const x of p.flat) total += x.length;
+    const lazy = total > LAZY_CHARS;
     await Sherpa.loadBook({
       bookId, bookTitle: meta.title, author: meta.author || '',
-      chapters: prepared.map(p => ({ title: p.title, sentences: p.flat.map(applyDict) }))
+      chapters: prepared.map(p => lazy ? { title: p.title } : { title: p.title, sentences: p.flat.map(applyDict) })
     });
+  }
+  /** Gửi chữ từ chương trước `ch` tới khi đủ khoảng AHEAD_CHARS ký tự (vài giờ nghe). */
+  sendText(bookId, ch) {
+    const l = this.last; if (!l || l.bookId !== bookId) return;
+    const out = [];
+    let sum = 0;
+    for (let i = Math.max(0, ch - 1); i < l.prepared.length && (sum < AHEAD_CHARS || out.length < 3); i++) {
+      const sentences = l.prepared[i].flat.map(applyDict);
+      for (const x of sentences) sum += x.length;
+      out.push({ ch: i, sentences });
+    }
+    if (out.length) Sherpa.fillText({ bookId, chapters: out }).catch(() => {});
   }
   /** Từ điển đổi: gửi lại chữ của cuốn đang mở (Kotlin giữ nguyên vị trí đang đọc). */
   reloadText() {
