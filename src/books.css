@@ -187,3 +187,9 @@
 .find-hit.here{border-left:3px solid var(--accent);padding-left:8px}
 .find-hit mark{background:color-mix(in srgb,var(--accent) 35%,transparent);color:inherit;border-radius:3px;padding:0 1px}
 ::highlight(find){background-color:color-mix(in srgb,var(--accent) 45%,transparent)}
+
+/* Đồng bộ vị trí (books-sync.js): hiện ở cả tab Đọc và Nghe của Cài đặt */
+#setDrawer .body>#syncField:not([hidden]){display:grid}
+#syncNow{justify-self:start}
+.sync-q{margin:0 6px 8px;font-size:14px}
+.sync-quote{margin:0 6px 12px;padding:8px 12px;border-left:3px solid var(--accent);background:var(--surface-2);border-radius:8px;font-size:13.5px;color:var(--muted)}

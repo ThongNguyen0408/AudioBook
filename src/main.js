@@ -13,6 +13,7 @@ import * as voiceSaver from './voice-saver.js'; // GIỌNG ĐỌC
 import * as books from './books.js';            // TÍNH NĂNG SÁCH
 import * as bookmarks from './bookmarks.js';    // TÍNH NĂNG SÁCH
 import * as booksSearch from './books-search.js'; // TÍNH NĂNG SÁCH
+import * as booksSync from './books-sync.js';     // TÍNH NĂNG SÁCH
 import * as libraryView from './library-view.js'; // GIAO DIỆN
 import * as reader from './reader.js';          // GIAO DIỆN
 
@@ -21,6 +22,7 @@ import * as reader from './reader.js';          // GIAO DIỆN
   books.init();
   bookmarks.init();
   booksSearch.init();
+  booksSync.init();
   voiceUi.init();
   voiceSaver.init();
   libraryView.init();

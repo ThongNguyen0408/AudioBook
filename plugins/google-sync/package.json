@@ -1,0 +1,12 @@
+{
+  "name": "capacitor-google-sync",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Plugin Capacitor: đăng nhập Google (quyền thư mục riêng của app trên Drive) để đồng bộ vị trí đọc giữa các máy",
+  "main": "index.js",
+  "capacitor": {
+    "android": {
+      "src": "android"
+    }
+  }
+}

@@ -133,6 +133,22 @@ Giọng được tải từ [kho mô hình của sherpa-onnx](https://github.com
 
 Mỗi giọng có giấy phép riêng theo bộ dữ liệu huấn luyện. Dùng cá nhân thường không vướng gì, nhưng bạn nên đọc trang của từng giọng trước khi chia sẻ app.
 
+## 5b. Đồng bộ vị trí đọc giữa các máy (Google Drive)
+
+Bật ở **Cài đặt → Đồng bộ qua Google Drive**. App lưu vị trí của từng sách vào thư mục ẩn riêng của app trên Drive (quyền `drive.appdata`), không đọc được tệp khác của bạn. Khi mở cùng cuốn sách trên máy khác, app hỏi có nhảy tới chỗ đang đọc không. Hai máy khớp sách theo tên sách và số chương.
+
+Cần đăng ký app với Google **một lần** (miễn phí):
+
+1. Vào [console.cloud.google.com](https://console.cloud.google.com), tạo một project mới.
+2. **APIs & Services → Library**: bật **Google Drive API**.
+3. **Google Auth Platform → Branding / Audience**: chọn **External**, điền tên app và email. Ở **Data Access** thêm scope `.../auth/drive.appdata`. Ở **Audience** bấm **Publish app** để ai cũng đăng nhập được (scope này không nhạy cảm, không cần Google duyệt).
+4. **Clients → Create client → Android**:
+   - Package name: `vn.dochoi.app`
+   - SHA-1: `78:5D:95:A7:B6:4B:9E:5B:21:E6:4D:16:B4:FF:CE:65:73:E6:7F:24`
+     (của `keystore/debug.keystore`, dùng để ký mọi bản APK build trên GitHub)
+
+Không cần dán mã client vào app: Google nhận ra app qua tên gói và SHA-1. Nếu app báo lỗi "chưa đăng ký với Google", kiểm tra lại bước 4.
+
 ---
 
 ## 6. Làm việc nhiều agent

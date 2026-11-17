@@ -138,7 +138,7 @@ export function init() {
   studio.init();
   merge.init();
   // Móc mà trình đọc (vùng GIAO DIỆN) gọi: chuyển tiếp cho thống kê và sổ tay
-  app.onSentence = (ch, idx) => { stats.onSentence(ch, idx); };
+  app.onSentence = (ch, idx) => { stats.onSentence(ch, idx); app.syncOnSentence?.(ch, idx); };
   app.onChapterRendered = ch => { notes.paint(ch); };
 
   $('#fileIn').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) importFiles(f); });

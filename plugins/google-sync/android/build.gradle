@@ -1,0 +1,41 @@
+// Module Android của plugin đồng bộ. Capacitor tự thêm module này vào app khi chạy "npx cap sync android".
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.7.2'
+    }
+}
+
+apply plugin: 'com.android.library'
+
+android {
+    namespace "vn.dochoi.sync"
+    compileSdk project.hasProperty('compileSdkVersion') ? rootProject.ext.compileSdkVersion : 35
+    defaultConfig {
+        minSdkVersion project.hasProperty('minSdkVersion') ? rootProject.ext.minSdkVersion : 23
+        targetSdkVersion project.hasProperty('targetSdkVersion') ? rootProject.ext.targetSdkVersion : 35
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+    lint {
+        abortOnError false
+    }
+}
+
+repositories {
+    google()
+    mavenCentral()
+}
+
+dependencies {
+    implementation project(':capacitor-android')
+    compileOnly 'androidx.appcompat:appcompat:1.7.0'
+    // Đăng nhập Google và xin quyền Drive (AuthorizationClient). Không cần nhúng mã khách hàng (client ID):
+    // Google nhận ra app theo mã gói vn.dochoi.app + dấu vân tay SHA-1 của khoá ký (keystore/debug.keystore).
+    implementation 'com.google.android.gms:play-services-auth:21.3.0'
+}

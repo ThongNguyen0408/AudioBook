@@ -16,6 +16,7 @@
     "@capacitor/app": "^7.0.0",
     "@capacitor/core": "^7.0.0",
     "@capacitor/status-bar": "^7.0.0",
+    "capacitor-google-sync": "file:./plugins/google-sync",
     "capacitor-sherpa-tts": "file:./plugins/sherpa-tts",
     "jszip": "3.10.1",
     "mammoth": "^1.8.0",

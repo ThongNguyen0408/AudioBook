@@ -56,6 +56,7 @@ jobs:
           ls -lh "$APK"
           unzip -l "$APK" | grep -E "lib/.*\.so|capacitor.plugins.json|public/index.html"
           unzip -p "$APK" assets/capacitor.plugins.json | grep -q SherpaTtsPlugin && echo "OK: plugin SherpaTts có trong APK"
+          unzip -p "$APK" assets/capacitor.plugins.json | grep -q GoogleSyncPlugin && echo "OK: plugin GoogleSync có trong APK"
           # Giọng VieNeu Nano: cần cầu nối sea-g2p, lớp JNI của ONNX Runtime và đúng MỘT bản libonnxruntime.so mỗi kiến trúc
           for abi in arm64-v8a armeabi-v7a; do
             for so in libseag2p_jni.so libonnxruntime4j_jni.so libonnxruntime.so libsherpa-onnx-jni.so; do
