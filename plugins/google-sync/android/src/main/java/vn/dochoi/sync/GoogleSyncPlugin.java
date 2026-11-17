@@ -32,9 +32,6 @@ import java.util.Collections;
 @CapacitorPlugin(name = "GoogleSync")
 public class GoogleSyncPlugin extends Plugin {
     static final String SCOPE = "https://www.googleapis.com/auth/drive.appdata";
-    static final String CANCELED_MSG = "Google từ chối hoặc đã huỷ đăng nhập. Nếu bạn đã chọn tài khoản mà vẫn thấy lỗi này: "
-        + "kiểm tra Android client (vn.dochoi.app + SHA-1), email đã có trong Test users (nếu app chưa Publish), "
-        + "và đợi vài phút sau khi tạo client.";
     private ActivityResultLauncher<IntentSenderRequest> launcher;
     private PluginCall pending;
 
@@ -45,18 +42,11 @@ public class GoogleSyncPlugin extends Plugin {
                 new ActivityResultContracts.StartIntentSenderForResult(), res -> {
                     PluginCall c = pending; pending = null;
                     if (c == null) return;
-                    // Kể cả khi bị "huỷ", Google thường gửi kèm mã lỗi thật trong Intent: đọc ra để báo đúng nguyên nhân.
-                    if (res.getData() == null) {
-                        c.reject(res.getResultCode() == Activity.RESULT_OK ? "Google không trả kết quả." : CANCELED_MSG, "CANCELED");
-                        return;
-                    }
+                    if (res.getResultCode() != Activity.RESULT_OK) { c.reject("Đã huỷ đăng nhập Google.", "CANCELED"); return; }
                     try {
                         AuthorizationResult r = Identity.getAuthorizationClient(getActivity()).getAuthorizationResultFromIntent(res.getData());
                         done(c, r);
-                    } catch (ApiException e) {
-                        if (e.getStatusCode() == 16 || e.getStatusCode() == 12501) c.reject(CANCELED_MSG + " (mã " + e.getStatusCode() + ")", "CANCELED");
-                        else fail(c, e);
-                    } catch (Exception e) { c.reject(CANCELED_MSG, "CANCELED"); }
+                    } catch (ApiException e) { fail(c, e); }
                 });
         } catch (Exception e) { launcher = null; }
     }
@@ -102,8 +92,7 @@ public class GoogleSyncPlugin extends Plugin {
         int code = e instanceof ApiException ? ((ApiException) e).getStatusCode() : -1;
         String msg = code == 10
             ? "App chưa được đăng ký với Google Cloud (mã gói vn.dochoi.app + SHA-1). Xem hướng dẫn trong README."
-            : code == 7 ? "Không có mạng."
-            : code == 8 ? "Lỗi nội bộ của Google Play Services, thử lại sau ít phút." : "Đăng nhập Google lỗi (" + code + "): " + e.getMessage();
+            : code == 7 ? "Không có mạng." : "Đăng nhập Google lỗi (" + code + "): " + e.getMessage();
         c.reject(msg, String.valueOf(code));
     }
 }

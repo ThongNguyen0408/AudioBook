@@ -139,7 +139,7 @@ async function turnOn() {
     toast('Đã bật đồng bộ qua Google Drive.');
     if (R.meta) { curId = null; onSentence(R.ch, R.idx); }
   } catch (e) {
-    st.on = false; st.err = e.message || ''; saveSt();
+    st.on = false; saveSt();
     toast(e.message || 'Không đăng nhập được Google.', true);
   }
 }
@@ -158,7 +158,6 @@ function renderUI() {
   $('#syncNow').hidden = !st.on;
   $('#syncHint').textContent = !st.on
     ? 'Lưu vị trí đọc và nghe của từng sách vào Google Drive của bạn (thư mục riêng của app, không đụng tệp khác). Mở cùng cuốn sách trên máy khác, app hỏi có nhảy tới chỗ đang đọc không.'
-      + (st.err ? ' Lỗi lần trước: ' + st.err : '')
     : `Đang đồng bộ${st.email ? ' với ' + st.email : ''}.` + (st.err ? ` Lỗi gần nhất: ${st.err}` : st.last ? ` Lần cuối: ${new Date(st.last).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}.` : '');
 }
 
