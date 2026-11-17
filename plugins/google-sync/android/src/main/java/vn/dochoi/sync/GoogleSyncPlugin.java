@@ -11,9 +11,9 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.google.android.gms.auth.GoogleAuthUtil;
 import com.google.android.gms.auth.api.identity.AuthorizationRequest;
 import com.google.android.gms.auth.api.identity.AuthorizationResult;
-import com.google.android.gms.auth.api.identity.ClearTokenRequest;
 import com.google.android.gms.auth.api.identity.Identity;
 import com.google.android.gms.common.api.ApiException;
 import com.google.android.gms.common.api.Scope;
@@ -74,10 +74,10 @@ public class GoogleSyncPlugin extends Plugin {
     public void clearToken(PluginCall call) {
         String token = call.getString("token");
         if (token == null || token.isEmpty()) { call.resolve(); return; }
-        Identity.getAuthorizationClient(getActivity())
-            .clearToken(ClearTokenRequest.builder().setToken(token).build())
-            .addOnSuccessListener(v -> call.resolve())
-            .addOnFailureListener(e -> call.resolve());
+        new Thread(() -> {
+            try { GoogleAuthUtil.clearToken(getContext(), token); } catch (Exception ignored) { }
+            call.resolve();
+        }).start();
     }
 
     private void done(PluginCall c, AuthorizationResult r) {
