@@ -346,7 +346,6 @@ export function onSentence() { credit(); }
 export function init() {
   app.stats = { today, week, setGoal, openGoal, renderPage, markDone };
   renderChip();
-  setInterval(renderChip, 30000);
   if (!$('#statChip')?.classList.contains('pchip')) $('#statChip')?.addEventListener('click', openGoal);
   $('#goalIn')?.addEventListener('input', e => { $('#goalOut').textContent = e.target.value + ' phút'; });
   $('#goalForm')?.addEventListener('submit', e => {
@@ -366,8 +365,20 @@ export function init() {
   const act = () => { if (document.body.classList.contains('reading')) lastAct = Date.now(); };
   for (const ev of ['pointerdown', 'wheel', 'keydown', 'touchmove']) addEventListener(ev, act, { passive: true, capture: true });
   addEventListener('scroll', act, { passive: true, capture: true });
-  setInterval(() => credit(), 1000);
+  // Tiết kiệm pin: chỉ chạy bộ đếm khi app đang hiện. Khi tắt màn hình / chạy nền, thời gian nghe
+  // vẫn được cộng ở mỗi lần đổi câu (onSentence), mỗi lần cách nhau vài giây, dưới MAX_GAP.
+  let tick = 0, chipT = 0;
+  const startTimers = () => {
+    if (tick) return;
+    tick = setInterval(() => credit(), 1000);
+    chipT = setInterval(renderChip, 30000);
+  };
+  const stopTimers = () => { clearInterval(tick); clearInterval(chipT); tick = chipT = 0; };
   const flush = () => { credit(); if (dirty) save(); };
-  document.addEventListener('visibilitychange', flush);
+  document.addEventListener('visibilitychange', () => {
+    flush();
+    if (document.hidden) stopTimers(); else { renderChip(); startTimers(); }
+  });
   addEventListener('pagehide', flush);
+  if (!document.hidden) startTimers();
 }

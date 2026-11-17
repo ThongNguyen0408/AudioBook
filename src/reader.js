@@ -204,9 +204,13 @@ function renderChapter(ch, scrollTop = true) {
   if (isPaged()) { pg.page = 0; layout(); }
 }
 
-let userScrollAt = 0, saveT;
+let userScrollAt = 0, saveT, uiStale = false;
 /** Đặt câu đang đọc/nghe. follow = false: chỉ ghi vị trí, không cuộn/lật tới câu đó. */
 function mark(i, forceScroll = false, follow = true) {
+  // Tiết kiệm pin: màn hình tắt / app chạy nền thì chỉ ghi vị trí, không vẽ lại giao diện.
+  // Khi app hiện lại, vẽ một lần ở câu đang đọc (xem visibilitychange trong init).
+  if (document.hidden && R.sents[i]) { uiStale = true; savePos(i); return; }
+  uiStale = false;
   $('#text .s.on')?.classList.remove('on');
   if (HL) HL.clear();
   const el = R.sents[i]; if (!el) return;
@@ -216,8 +220,7 @@ function mark(i, forceScroll = false, follow = true) {
   $('#seek').value = i;
   $('#posLbl').textContent = `${i + 1}/${R.sents.length}`;
   const m = R.meta;
-  m.pos = { ch: R.ch, s: i, frac: R.cum[i] / (R.cum[R.cum.length - 1] || 1) };
-  m.chTitle = R.prep[R.ch].title;
+  setPos(i);
   $('#pctLbl').textContent = app.bookPct(m) + '%';
   const remain = R.cum[R.cum.length - 1] - R.cum[i];
   $('#remainLbl').textContent = `còn ~${Math.max(1, Math.round(remain / (14 * settings.rate) / 60))} phút phần này`;
@@ -225,6 +228,18 @@ function mark(i, forceScroll = false, follow = true) {
   app.updateBmUI?.();
   app.onSentence?.(R.ch, i); // móc cho thống kê, ghi chú… (vùng TÍNH NĂNG SÁCH)
   clearTimeout(saveT); saveT = setTimeout(() => { store.put('meta', m); app.renderMini?.(); }, 500);
+}
+function setPos(i) {
+  const m = R.meta;
+  m.pos = { ch: R.ch, s: i, frac: R.cum[i] / (R.cum[R.cum.length - 1] || 1) };
+  m.chTitle = R.prep[R.ch].title;
+}
+/** Bản rút gọn của mark() khi màn hình tắt: lưu vị trí + báo thống kê, không đụng tới giao diện. */
+function savePos(i) {
+  setPos(i);
+  app.onSentence?.(R.ch, i);
+  const m = R.meta;
+  clearTimeout(saveT); saveT = setTimeout(() => store.put('meta', m), 500);
 }
 function ensureVisible(el, instant, alignTop = false) {
   if (isPaged()) {
@@ -246,7 +261,7 @@ function ensureVisible(el, instant, alignTop = false) {
   $('#followBtn').hidden = true;
 }
 function markWord(i, ci, cl) {
-  if (!HL || i !== R.idx) return;
+  if (!HL || i !== R.idx || document.hidden) return;
   const tn = R.sents[i]?.firstChild; if (!tn || tn.nodeType !== 3) return;
   const t = tn.nodeValue; if (ci == null || ci >= t.length) return;
   const end = cl ? ci + cl : (() => { const k = t.slice(ci).search(/[\s,.;:!?…”"]/); return k <= 0 ? t.length : ci + k; })();
@@ -392,6 +407,10 @@ export function init() {
     goTo, goChapter, setSleep, openPanel, closePanels, syncStatusBar, setReaderMode: setMode
   });
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => syncStatusBar());
+  // Mở lại màn hình: vẽ câu đang đọc một lần (lúc tắt màn hình mark() chỉ ghi vị trí)
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && uiStale && R.meta && R.sents[R.idx]) mark(R.idx);
+  });
 
   document.addEventListener('click', e => {
     const open = e.target.closest('[data-open]');
