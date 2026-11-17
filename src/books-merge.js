@@ -7,7 +7,7 @@ import { app, R } from './core.js';
 import { store, LS } from './store.js';
 import { prepareChapter, splitSentences } from './text.js';
 
-const PART = /^(.*\S) \((\d+)\)$/;
+export const PART = /^(.*\S) \((\d+)\)$/;
 
 /** Gộp chương của một cuốn. Trả về { chapters, map } hoặc null nếu không có gì để gộp. */
 export function mergeParts(chapters) {

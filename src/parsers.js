@@ -4,6 +4,7 @@
 // nên app đọc tệp được cả khi không có mạng.
 
 import { norm, hash, cleanTitle } from './text.js';
+import { mergeParts, PART } from './books-merge.js';
 
 const LIBS = {
   jszip: 'vendor/jszip.min.js',
@@ -30,6 +31,13 @@ export function makeBook({ title, author = '', format, chapters, cover = null, s
   chapters = chapters
     .map(c => ({ title: norm(c.title), paras: c.paras.map(norm).filter(Boolean) }))
     .filter(c => c.paras.length);
+  // Nhiều EPUB tự chia một chương thành nhiều tệp trong mục lục: "Chương 7: Chén Nước (1)", "(2)"…
+  // Gộp lại thành một chương như sách gốc (bỏ dòng tiêu đề lặp ở đầu mỗi phần).
+  for (const c of chapters) {
+    if (PART.test(c.title) && c.paras.length > 1 && c.paras[0].toLowerCase() === c.title.toLowerCase()) c.paras = c.paras.slice(1);
+  }
+  const mg = mergeParts(chapters);
+  if (mg) chapters = mg.chapters;
   const out = [];
   // Giữ nguyên chương như trong sách. Chỉ cắt khi tệp không có tiêu đề chương nào (cả cuốn dồn một khối),
   // hoặc chương dài bất thường, để trình đọc không phải vẽ cả nghìn đoạn một lúc.
