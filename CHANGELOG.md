@@ -5,6 +5,15 @@ Số phiên bản hiện trong app (nút ⓘ ở Trang chủ), trong tên tệp 
 
 Cách đánh số `A.B.C`: sửa lỗi nhỏ tăng `C`, thêm tính năng tăng `B`, thay đổi lớn tăng `A`.
 
+## 1.5.0 (17/11/2026)
+
+- **Tiết kiệm pin khi nghe** (công tắc mới trong tab Nghe, chỉ trên app):
+  - Giọng AI tạo âm thanh theo đợt vài phút một lần rồi để máy nghỉ, thay vì chạy liên tục.
+  - Lúc tạm dừng không tạo giọng trước, và không tự xuất trước chương.
+  - Khi đang cắm sạc, app chạy bình thường. Máy chậm vẫn tạo liên tục để giọng đọc không bị khựng.
+- **Đỡ tốn pin khi tắt màn hình**: app không vẽ lại giao diện và dừng bộ đếm thống kê lúc chạy nền;
+  mở lại màn hình thì nhảy đúng tới câu đang đọc.
+
 ## 1.4.0 (17/11/2026)
 
 - **Thẻ phát nhạc trên màn hình khoá / Samsung Now Bar** có ảnh bìa sách (bìa thật hoặc bìa tự vẽ như Tủ sách)
