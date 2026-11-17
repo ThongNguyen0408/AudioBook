@@ -5,6 +5,15 @@ Số phiên bản hiện trong app (nút ⓘ ở Trang chủ), trong tên tệp 
 
 Cách đánh số `A.B.C`: sửa lỗi nhỏ tăng `C`, thêm tính năng tăng `B`, thay đổi lớn tăng `A`.
 
+## 1.6.0 (17/11/2026)
+
+- **Tìm từ trong sách** (giống Kindle): nút kính lúp trên thanh đọc, hoặc tab "Tìm" trong Mục lục.
+  - Gõ không dấu tìm được cả chữ có dấu ("nguoi" ra "người"); khớp từ đầu chữ.
+  - Kết quả theo từng chương, có đoạn trích tô màu; bấm vào là nhảy tới đúng câu và tô từ trong trang.
+- **Kho sách**: sắp xếp theo thể loại, tên A–Z, tác giả, mới cập nhật, dung lượng nhỏ;
+  lọc "Chưa tải về" / "Đã có trong tủ"; ô tìm khớp cả người dịch và thể loại.
+- **Mục lục** (sách trên 8 chương): tìm chương theo số hoặc tên, nút đảo thứ tự chương.
+
 ## 1.5.0 (17/11/2026)
 
 - **Tiết kiệm pin khi nghe** (công tắc mới trong tab Nghe, chỉ trên app):
