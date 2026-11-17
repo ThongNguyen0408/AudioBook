@@ -31,9 +31,12 @@ export function makeBook({ title, author = '', format, chapters, cover = null, s
     .map(c => ({ title: norm(c.title), paras: c.paras.map(norm).filter(Boolean) }))
     .filter(c => c.paras.length);
   const out = [];
+  // Giữ nguyên chương như trong sách. Chỉ cắt khi tệp không có tiêu đề chương nào (cả cuốn dồn một khối),
+  // hoặc chương dài bất thường, để trình đọc không phải vẽ cả nghìn đoạn một lúc.
   for (const c of chapters) {
-    if (c.paras.length <= 120) { out.push(c); continue; }
-    for (let i = 0, k = 1; i < c.paras.length; i += 100, k++) out.push({ title: (c.title || 'Phần') + ' (' + k + ')', paras: c.paras.slice(i, i + 100) });
+    const max = c.title ? 1500 : 120, step = c.title ? 1000 : 100;
+    if (c.paras.length <= max) { out.push(c); continue; }
+    for (let i = 0, k = 1; i < c.paras.length; i += step, k++) out.push({ title: (c.title || 'Phần') + ' (' + k + ')', paras: c.paras.slice(i, i + step) });
   }
   out.forEach((c, i) => { if (!c.title) c.title = 'Phần ' + (i + 1); });
   const chLen = out.map(c => c.paras.reduce((a, p) => a + p.length, 0));
