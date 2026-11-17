@@ -45,6 +45,8 @@ export class WebPlayer {
   }
   setAmbient(o) { this.amb.configure(o); }
   setVoiceVolume(v) { this.volume = v; }
+  setPowerSaver() {}
+  powerState() { return Promise.resolve(null); }
   setRate(r) { this.rate = r; if (this.playing) this.speak(); }
   setSleep(minutes, endOfChapter) {
     this.sleepAt = minutes ? Date.now() + minutes * 60000 : 0;

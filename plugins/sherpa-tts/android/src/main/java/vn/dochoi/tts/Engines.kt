@@ -172,6 +172,8 @@ abstract class PcmEngine(rtfHint: Float = 0f) : Engine {
     @Volatile private var secPerChar = 0.075f
     @Volatile private var buffering = false
     @Volatile private var waitPct = 0
+    /** Tiết kiệm pin: đang trong một đợt tạo (xem PowerSaver). */
+    private var bursting = false
     private var stores = 0
     private var prepListener: ((Prep) -> Unit)? = null
     private val dir: File? by lazy {
@@ -220,14 +222,36 @@ abstract class PcmEngine(rtfHint: Float = 0f) : Engine {
 
     private fun nextJob(): Job? {
         urgent?.let { if (!have(it.key) && it.key !in failed) return it }
-        for (j in plan) if (!have(j.key) && j.key !in failed) return j
-        return null
+        val next = plan.firstOrNull { !have(it.key) && it.key !in failed } ?: run { bursting = false; return null }
+        if (!batching()) { bursting = false; return next }
+        // Tạo theo đợt: đủ dự trữ thì nghỉ, còn ít thì tạo một mạch tới BURST_HIGH_SEC
+        val ahead = readyAhead()
+        if (bursting && ahead >= PowerSaver.BURST_HIGH_SEC) bursting = false
+        else if (!bursting && ahead < PowerSaver.BURST_LOW_SEC) bursting = true
+        return if (bursting) next else null
+    }
+
+    /**
+     * Tạo theo đợt chỉ khi bật tiết kiệm pin, không cắm sạc, có lưu trên đĩa (giữ được nhiều phút âm thanh)
+     * và máy tạo nhanh hơn tốc độ đọc (máy chậm vẫn phải tạo liên tục mới kịp). Gọi khi đang giữ lock.
+     */
+    private fun batching(): Boolean {
+        val r = rtfEma
+        return dir != null && r > 0f && r <= BATCH_MAX_RTF && PowerSaver.active()
+    }
+
+    /** Số giây âm thanh liền nhau đã tạo xong tính từ đầu kế hoạch (câu đang/sắp đọc). Gọi khi đang giữ lock. */
+    private fun readyAhead(): Float {
+        var s = 0f
+        for (j in plan) { if (!have(j.key) && j.key !in failed) break; s += durOf(j.key); if (s >= PowerSaver.BURST_HIGH_SEC) break }
+        return s
     }
 
     private fun loop() {
         while (!closed) {
             val j = synchronized(lock) {
                 var n = nextJob()
+                // Đợi kế hoạch mới: Player gửi lại mỗi khi sang câu, nên đợt tạo kế tiếp bắt đầu đúng lúc
                 while (n == null && !closed) { lock.wait(); n = nextJob() }
                 if (closed || n == null) return
                 working = true
@@ -424,6 +448,8 @@ abstract class PcmEngine(rtfHint: Float = 0f) : Engine {
         const val CACHE_ROOT = "tts-ahead"
         private const val MEM_CAP = 8
         private const val MAX_BUFFER_SEC = 90f
+        /** Tạo theo đợt chỉ khi máy tạo nhanh hơn tốc độ đọc khá nhiều (giống Player.SLOW_RTF). */
+        private const val BATCH_MAX_RTF = 0.8f
         private const val DISK_MAX = 700L * 1024 * 1024
         private const val DISK_KEEP = 500L * 1024 * 1024
 
@@ -478,6 +504,9 @@ abstract class PcmEngine(rtfHint: Float = 0f) : Engine {
 class LoadedVoice(val tts: OfflineTts, val lang: String)
 
 class SherpaEngine(private val ctx: Context, paths: VoicePaths, private val speaker: Int) : PcmEngine() {
+    // Lưu âm thanh đã tạo trên đĩa (mỗi giọng, mỗi người đọc một thư mục) để tạo trước được nhiều phút
+    // khi bật tiết kiệm pin. Bình thường máy nhanh chỉ tạo trước vài câu nên gần như không tốn chỗ.
+    override val diskName = "vits-" + File(paths.model).parentFile?.name.orEmpty().ifEmpty { File(paths.model).nameWithoutExtension } + "-" + speaker
     // Nạp mô hình mất khoảng 1 giây, làm ở luồng nền
     private val voice: Future<LoadedVoice> = synthExec.submit(Callable { load(ctx, paths) })
 

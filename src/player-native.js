@@ -122,6 +122,10 @@ export class NativePlayer {
   ambientDelete(id) { return Sherpa.ambientDelete({ id }); }
   /** Âm lượng giọng đọc 0..1, độc lập với nhạc nền. */
   setVoiceVolume(v) { return Sherpa.setOptions({ volume: v }).catch(() => {}); }
+  /** Tiết kiệm pin khi nghe: tạo giọng theo đợt (PowerSaver.kt). */
+  setPowerSaver(on) { return Sherpa.setPowerSaver({ on: !!on }).catch(() => {}); }
+  /** { on, charging, active } hoặc null nếu bản app cũ chưa có. */
+  powerState() { return Sherpa.powerState().catch(() => null); }
 
   /* ---- Xuất tệp nghe (Exporter.kt) ---- */
   get canExport() { return true; }

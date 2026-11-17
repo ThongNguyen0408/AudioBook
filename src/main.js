@@ -9,6 +9,7 @@ import { sampleBook } from './sample.js';
 
 import * as playback from './playback.js';      // GIỌNG ĐỌC
 import * as voiceUi from './voice-ui.js';       // GIỌNG ĐỌC
+import * as voiceSaver from './voice-saver.js'; // GIỌNG ĐỌC
 import * as books from './books.js';            // TÍNH NĂNG SÁCH
 import * as bookmarks from './bookmarks.js';    // TÍNH NĂNG SÁCH
 import * as libraryView from './library-view.js'; // GIAO DIỆN
@@ -19,6 +20,7 @@ import * as reader from './reader.js';          // GIAO DIỆN
   books.init();
   bookmarks.init();
   voiceUi.init();
+  voiceSaver.init();
   libraryView.init();
   reader.init();
 

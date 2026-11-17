@@ -76,6 +76,7 @@ object Player {
         speaker = prefs.getInt("speaker", 0)
         turboTemp = prefs.getFloat("turboTemp", 0.8f)
         voiceVolume = prefs.getFloat("voiceVolume", 1f)
+        PowerSaver.load()
         Ambient.configure(
             prefs.getString("ambType", "off"), prefs.getFloat("ambVolume", 0.35f),
             prefs.getBoolean("ambAlone", false), preview = false
@@ -311,19 +312,29 @@ object Player {
     private fun planTexts(e: Engine): List<String> {
         val s = chapters.getOrNull(ch)?.sentences ?: return emptyList()
         val slow = isSlow(e)
-        val limit = if (slow) 800 else 6
+        // Tiết kiệm pin (máy nhanh): đưa kế hoạch dài để bộ đọc tự tạo theo đợt vài phút một lần
+        val batch = !slow && PowerSaver.active()
+        val limit = if (slow || batch) 800 else 6
         val out = ArrayList<String>()
         for (i in idx.coerceAtLeast(0) until s.size) { if (out.size >= limit) break; out += s[i] }
         val next = chapters.getOrNull(ch + 1)?.sentences.orEmpty()
-        // Thêm vài câu đầu phần sau để sang phần mới không bị khựng
-        out += next.take((if (slow) 6 else limit - out.size).coerceAtLeast(0))
+        // Thêm vài câu đầu phần sau để sang phần mới không bị khựng (đợt tạo có thể vắt sang phần sau)
+        out += next.take((if (batch) 80 else if (slow) 6 else limit - out.size).coerceAtLeast(0))
         return out
     }
 
     private fun planPaused() {
         val e = engine ?: return
-        e.plan(if (isSlow(e)) planTexts(e) else emptyList(), rate)
+        // Tiết kiệm pin: lúc tạm dừng không tạo trước (trừ khi đang cắm sạc)
+        e.plan(if (isSlow(e) && !PowerSaver.active()) planTexts(e) else emptyList(), rate)
     }
+
+    /** Bật/tắt tiết kiệm pin; áp dụng ngay cho kế hoạch tạo giọng hiện tại. */
+    fun setPowerSaver(on: Boolean) { main.post {
+        PowerSaver.set(on)
+        val e = engine ?: return@post
+        if (playing) e.plan(planTexts(e), rate) else planPaused()
+    } }
 
     private fun engine(): Engine {
         val key = "$voiceId#$speaker"

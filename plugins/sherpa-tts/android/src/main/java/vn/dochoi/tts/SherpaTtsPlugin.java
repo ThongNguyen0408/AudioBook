@@ -165,6 +165,23 @@ public class SherpaTtsPlugin extends Plugin {
         call.resolve();
     }
 
+    /** Tiết kiệm pin khi nghe: Sherpa.setPowerSaver({ on }). Xem PowerSaver.kt. */
+    @PluginMethod
+    public void setPowerSaver(PluginCall call) {
+        Player.INSTANCE.setPowerSaver(Boolean.TRUE.equals(call.getBoolean("on", false)));
+        call.resolve();
+    }
+
+    /** { on: công tắc đang bật, charging: đang cắm sạc, active: đang tiết kiệm thật sự }. */
+    @PluginMethod
+    public void powerState(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("on", PowerSaver.INSTANCE.getOn());
+        r.put("charging", PowerSaver.INSTANCE.charging());
+        r.put("active", PowerSaver.INSTANCE.active());
+        call.resolve(r);
+    }
+
     @PluginMethod
     public void setOptions(PluginCall call) {
         Player.INSTANCE.setOptions(call.getFloat("rate"), call.getString("voice"), call.getInt("speaker"), call.getFloat("volume"), call.getFloat("expressive"));
