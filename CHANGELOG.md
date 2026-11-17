@@ -5,6 +5,15 @@ Số phiên bản hiện trong app (nút ⓘ ở Trang chủ), trong tên tệp 
 
 Cách đánh số `A.B.C`: sửa lỗi nhỏ tăng `C`, thêm tính năng tăng `B`, thay đổi lớn tăng `A`.
 
+## 1.4.0 (17/11/2026)
+
+- **Thẻ phát nhạc trên màn hình khoá / Samsung Now Bar** có ảnh bìa sách (bìa thật hoặc bìa tự vẽ như Tủ sách)
+  và thanh tiến độ chạy theo giọng đọc; kéo thanh tiến độ để nhảy tới câu tương ứng trong chương.
+- **Giữ nguyên chương như trong sách**: không còn cắt chương dài thành "(1)", "(2)"…
+  - EPUB tự chia một chương thành nhiều phần trong mục lục cũng được gộp lại khi thêm sách.
+  - Sách đã thêm ở bản cũ được tự gộp một lần khi mở app; vị trí đang đọc, dấu trang, ghi chú vẫn giữ đúng chỗ.
+  - Tệp không có tiêu đề chương nào vẫn được chia thành các "Phần" như trước.
+
 ## 1.3.0 (15/11/2026)
 
 - **Chế độ Đọc** kiểu máy đọc sách, là chế độ mặc định khi mở sách:
