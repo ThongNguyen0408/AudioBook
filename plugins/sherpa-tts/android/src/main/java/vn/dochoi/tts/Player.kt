@@ -1,6 +1,7 @@
 package vn.dochoi.tts
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.os.Build
@@ -80,11 +81,74 @@ object Player {
             prefs.getBoolean("ambAlone", false), preview = false
         )
         if (voiceId != "system" && !(VoiceManager.isVisible(voiceId) && VoiceManager.isInstalled(app, voiceId))) voiceId = "system"
+        cps = prefs.getFloat("cps_$voiceId", 15f)
         // Giọng đang bị ẩn không còn nút xoá trong giao diện: dọn tệp của chúng cho nhẹ máy
         Thread { try { VoiceManager.purgeHidden(app) } catch (_: Exception) {} }.start()
     }
 
     val currentChapterTitle get() = chapters.getOrNull(ch)?.title ?: ""
+
+    /* ---------------- Ảnh bìa và thanh tiến độ cho thông báo, màn hình khoá (Samsung Now Bar…) ---------------- */
+
+    /** Ảnh bìa vuông do JavaScript vẽ rồi gửi xuống (src/voice-artwork.js). */
+    @Volatile private var artwork: Bitmap? = null
+    private var artworkBook = ""
+    fun setArtwork(id: String, bmp: Bitmap?) { main.post { artworkBook = id; artwork = bmp; onChange?.invoke() } }
+    /** Ảnh bìa của cuốn đang mở, null nếu chưa có. */
+    val currentArtwork: Bitmap? get() = if (artworkBook == bookId) artwork else null
+
+    /** Số ký tự đọc được mỗi giây ở tốc độ 1×, tự học dần theo thời gian đọc thật của giọng đang dùng. */
+    private var cps = 15f
+    private var sentStart = 0L
+    private var sentLen = 0
+    private var prefixCh = -1
+    private var prefixOf: List<String>? = null
+    private var prefix = IntArray(1)
+
+    /** prefix[i] = số ký tự đứng trước câu i của chương c. */
+    private fun prefixFor(c: Int): IntArray? {
+        val s = chapters.getOrNull(c)?.sentences ?: return null
+        if (c != prefixCh || s !== prefixOf) {
+            val p = IntArray(s.size + 1)
+            for (k in s.indices) p[k + 1] = p[k] + s[k].length + 1
+            prefix = p; prefixCh = c; prefixOf = s
+        }
+        return prefix
+    }
+
+    /**
+     * Vị trí và độ dài của chương đang nghe (mili giây, tính ở tốc độ 1×), null nếu chưa biết.
+     * Phát từ tệp thì lấy số thật; đọc trực tiếp thì ước theo số ký tự.
+     */
+    fun timeline(): Pair<Long, Long>? {
+        val p = mp
+        if (p != null && fileAudio != null) return try { p.currentPosition.toLong() to p.duration.toLong() } catch (_: Exception) { null }
+        val pre = prefixFor(ch) ?: return null
+        val i = idx.coerceIn(0, pre.size - 1)
+        return (pre[i] * 1000L / cps).toLong() to (pre.last() * 1000L / cps).toLong()
+    }
+
+    /** Kéo thanh tiến độ trên thông báo: nhảy tới câu gần vị trí đó nhất trong chương. */
+    fun seekMs(ms: Long) { main.post {
+        val fa = fileAudio
+        var k = 0
+        if (mp != null && fa != null) {
+            while (k + 1 < fa.starts.size && fa.starts[k + 1] <= ms) k++
+        } else {
+            val pre = prefixFor(ch) ?: return@post
+            val target = ms / 1000f * cps
+            while (k + 1 < pre.size - 1 && pre[k + 1] <= target) k++
+        }
+        jumpTo(ch, k)
+    } }
+
+    /** Một câu vừa đọc xong: cập nhật tốc độ ký tự/giây (bỏ qua các câu phải chờ tạo giọng quá lâu). */
+    private fun learnSpeed() {
+        val dt = android.os.SystemClock.elapsedRealtime() - sentStart
+        if (sentLen < 8 || dt < 300 || dt > 30_000) return
+        val c1 = sentLen * rate * 1000f / dt
+        if (c1 in 4f..60f) cps += (c1 - cps) * 0.15f
+    }
 
     /* ---------------- Lệnh từ JavaScript / thông báo ---------------- */
 
@@ -167,7 +231,7 @@ object Player {
         newExpr?.let { turboTemp = it.coerceIn(0.3f, 1.2f); prefs.edit().putFloat("turboTemp", turboTemp).apply() }
         val restart = newRate != null || newVoice != null || newSpeaker != null || newExpr != null
         newRate?.let { rate = it.coerceIn(0.5f, 3f) }
-        newVoice?.let { voiceId = it }
+        newVoice?.let { if (it != voiceId) { prefs.edit().putFloat("cps_$voiceId", cps).apply(); cps = prefs.getFloat("cps_$it", 15f) }; voiceId = it }
         newSpeaker?.let { speaker = it }
         newVolume?.let { voiceVolume = it.coerceIn(0f, 1f); engine?.setVolume(voiceVolume); mp?.setVolume(voiceVolume, voiceVolume) }
         prefs.edit().putFloat("rate", rate).putString("voice", voiceId).putInt("speaker", speaker)
@@ -229,6 +293,7 @@ object Player {
 
     private fun pauseNow() {
         if (!playing) return
+        prefs.edit().putFloat("cps_$voiceId", cps).apply()
         playing = false; gen++; waitText = false
         engine?.stop()
         try { mp?.pause() } catch (_: Exception) {}
@@ -317,10 +382,11 @@ object Player {
         val myGen = gen
         val text = sents[idx]
         val eng = engine()
+        sentStart = android.os.SystemClock.elapsedRealtime(); sentLen = text.length + 1
         eng.speak(text, rate, myGen,
             onDone = {
                 main.post {
-                    if (myGen == gen && playing) { errorsInRow = 0; idx++; speakCurrent() }
+                    if (myGen == gen && playing) { learnSpeed(); errorsInRow = 0; idx++; speakCurrent() }
                 }
             },
             onError = { msg ->

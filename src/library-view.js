@@ -31,7 +31,7 @@ function peaks(r, base, amp, n) {
   return d + 'L100 130Z';
 }
 const SUNS = ['#D9533B', '#E8743B', '#F0B64A', '#F6EBD3', '#C8372A'];
-function artSVG(seedText, hue) {
+export function artSVG(seedText, hue) {
   const seed = hashStr(seedText), r = rng(seed);
   const h = Number.isFinite(+hue) ? +hue : seed % 360, h2 = (h + 20 + r() * 40) % 360;
   const id = 'cv' + seed.toString(36) + h;

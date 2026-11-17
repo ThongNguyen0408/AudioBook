@@ -4,6 +4,7 @@
 
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { applyDict } from './voice-dict.js';
+import { makeArtwork } from './voice-artwork.js';
 
 export const isNative = Capacitor.isNativePlatform();
 const Sherpa = registerPlugin('SherpaTts');
@@ -46,6 +47,12 @@ export class NativePlayer {
       bookId, bookTitle: meta.title, author: meta.author || '',
       chapters: prepared.map(p => lazy ? { title: p.title } : { title: p.title, sentences: p.flat.map(applyDict) })
     });
+    // Ảnh bìa cho thông báo / màn hình khoá (Samsung Now Bar chỉ hiện nền khi có ảnh)
+    const artKey = bookId + '|' + (meta.cover || meta.coverUrl || '').length + '|' + meta.title + '|' + (meta.author || '');
+    if (this.artKey !== artKey) {
+      this.artKey = artKey;
+      makeArtwork(meta).then(data => Sherpa.setArtwork({ bookId, data })).catch(() => { this.artKey = ''; });
+    }
   }
   /** Gửi chữ từ chương trước `ch` tới khi đủ khoảng AHEAD_CHARS ký tự (vài giờ nghe). */
   sendText(bookId, ch) {

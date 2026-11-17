@@ -75,6 +75,7 @@ class PlaybackService : Service() {
                 override fun onSkipToNext() { Player.nextSentence() }
                 override fun onSkipToPrevious() { Player.prevSentence() }
                 override fun onStop() { Player.pause() }
+                override fun onSeekTo(pos: Long) { Player.seekMs(pos) }
             })
             isActive = true
         }
@@ -118,32 +119,43 @@ class PlaybackService : Service() {
 
     fun refresh() {
         val playing = Player.playing
+        // Vị trí trong chương: để màn hình khoá / Samsung Now Bar vẽ thanh tiến độ chạy dần
+        val tl = Player.timeline()
+        val waiting = playing && Player.prep?.buffering == true && !Player.fromFile
+        val speed = if (playing && !waiting) Player.rate else 0f
         session.setPlaybackState(
             PlaybackStateCompat.Builder()
                 .setActions(
                     PlaybackStateCompat.ACTION_PLAY or PlaybackStateCompat.ACTION_PAUSE or
                         PlaybackStateCompat.ACTION_PLAY_PAUSE or PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
-                        PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or PlaybackStateCompat.ACTION_STOP
+                        PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or PlaybackStateCompat.ACTION_STOP or
+                        (if (tl != null) PlaybackStateCompat.ACTION_SEEK_TO else 0L)
                 )
                 .setState(
                     if (playing) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED,
-                    PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN, 1f
+                    tl?.first ?: PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN, speed
                 )
                 .build()
         )
         // Chỉ dựng lại thông báo khi đổi chương hoặc đổi trạng thái, không phải mỗi câu
         // Nhạc nền phát một mình (khi dừng đọc) cũng cần giữ dịch vụ chạy nền
         val active = playing || Ambient.background
-        val key = "${Player.bookId}|${Player.ch}|$playing|$active"
+        val art = Player.currentArtwork
+        val dur = tl?.second ?: 0L
+        val key = "${Player.bookId}|${Player.ch}|$playing|$active|${System.identityHashCode(art)}|${dur / 30_000}"
         if (key == lastKey) return
         lastKey = key
-        session.setMetadata(
-            MediaMetadataCompat.Builder()
-                .putString(MediaMetadataCompat.METADATA_KEY_TITLE, Player.currentChapterTitle)
-                .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, Player.bookTitle)
-                .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, Player.bookTitle)
-                .build()
-        )
+        val meta = MediaMetadataCompat.Builder()
+            .putString(MediaMetadataCompat.METADATA_KEY_TITLE, Player.currentChapterTitle)
+            .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, Player.bookTitle)
+            .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, Player.bookTitle)
+        if (dur > 0) meta.putLong(MediaMetadataCompat.METADATA_KEY_DURATION, dur)
+        if (art != null) {
+            meta.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, art)
+            meta.putBitmap(MediaMetadataCompat.METADATA_KEY_ART, art)
+            meta.putBitmap(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON, art)
+        }
+        session.setMetadata(meta.build())
         if (active) {
             requestFocus(); acquireWake()
             startForegroundSafe()
@@ -158,6 +170,7 @@ class PlaybackService : Service() {
         .setSmallIcon(android.R.drawable.ic_media_play)
         .setContentTitle(Player.bookTitle.ifEmpty { "AudioBook" })
         .setContentText(if (Player.playing && Player.prep?.buffering == true) "Đang tạo giọng… · " + Player.currentChapterTitle else Player.currentChapterTitle)
+        .setLargeIcon(Player.currentArtwork)
         .setContentIntent(openAppIntent())
         .setDeleteIntent(serviceIntent(ACTION_CLOSE, 4))
         .setOngoing(Player.playing)

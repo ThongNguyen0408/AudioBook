@@ -87,6 +87,24 @@ public class SherpaTtsPlugin extends Plugin {
     @PluginMethod
     public void takeShared(PluginCall call) { call.resolve(popShared()); }
 
+    /** Ảnh bìa vuông (JPEG base64) cho thông báo và màn hình khoá. */
+    @PluginMethod
+    public void setArtwork(PluginCall call) {
+        String id = str(call, "bookId");
+        String data = call.getString("data");
+        try {
+            android.graphics.Bitmap b = null;
+            if (data != null && !data.isEmpty()) {
+                byte[] bytes = android.util.Base64.decode(data, android.util.Base64.DEFAULT);
+                b = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+            }
+            Player.INSTANCE.setArtwork(id, b);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Không đọc được ảnh bìa: " + e.getMessage());
+        }
+    }
+
     @PluginMethod
     public void loadBook(PluginCall call) {
         JSArray arr = call.getArray("chapters");
