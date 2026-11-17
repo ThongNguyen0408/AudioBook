@@ -40,9 +40,12 @@ function renderBookmarks() {
     : '<li class="bm-empty">Chưa có dấu trang nào. Khi nghe tới câu muốn nhớ, bấm biểu tượng dấu trang ở góc trên.</li>';
 }
 
-function showTab(bm) {
-  $('#tabToc').setAttribute('aria-selected', !bm); $('#tabBm').setAttribute('aria-selected', bm);
-  $('#tocList').hidden = bm; $('#bmList').hidden = !bm;
+/** Tab trong ngăn Mục lục: false = Mục lục, true = Dấu trang, 'find' = Tìm trong sách (books-search.js). */
+function showTab(t) {
+  const find = t === 'find', bm = t === true || find;
+  $('#tabToc').setAttribute('aria-selected', !bm); $('#tabBm').setAttribute('aria-selected', t === true);
+  $('#tocList').hidden = bm; $('#bmList').hidden = t !== true;
+  if ($('#findPane')) { $('#findPane').hidden = !find; $('#tabFind').setAttribute('aria-selected', find); }
   const tools = $('#tocTools'); if (tools) tools.hidden = bm || R.prep.length <= 8;
 }
 

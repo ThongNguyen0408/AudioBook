@@ -177,3 +177,13 @@
 .stp-list li b{display:block}
 .stp-list li span{display:block;color:var(--muted);font-size:13px;line-height:1.45;overflow-wrap:anywhere}
 .stp-list li small{margin-left:0}
+
+/* Tìm từ trong sách (books-search.js) */
+.find-tools{position:sticky;top:0;z-index:1;background:var(--surface);padding:4px 0 8px}
+.find-sum{margin:2px 4px 8px;font-size:13px;color:var(--muted)}
+.find-list{list-style:none;margin:0;padding:0}
+.find-ch{font-size:.8em;font-weight:600;opacity:.7;padding:10px 4px 4px;text-transform:none}
+.find-hit{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:9px 4px;color:inherit;font:inherit;font-size:.92em;line-height:1.45;cursor:pointer}
+.find-hit.here{border-left:3px solid var(--accent);padding-left:8px}
+.find-hit mark{background:color-mix(in srgb,var(--accent) 35%,transparent);color:inherit;border-radius:3px;padding:0 1px}
+::highlight(find){background-color:color-mix(in srgb,var(--accent) 45%,transparent)}

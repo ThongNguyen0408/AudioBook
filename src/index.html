@@ -311,6 +311,7 @@
       <div class="r-titles"><b id="rBook"></b><span id="rChap"></span></div>
       <button class="iconbtn" id="modeBtn" type="button" aria-label="Nghe sách này"><svg class="ic st"><use href="#i-headphones"/></svg></button>
       <button class="iconbtn" id="bmBtn" type="button" aria-label="Đánh dấu câu này" aria-pressed="false"><svg class="ic"><use href="#i-bookmark"/></svg></button>
+      <!-- [TÍNH NĂNG SÁCH] bắt đầu --><button class="iconbtn" id="findBtn" type="button" aria-label="Tìm trong sách"><svg class="ic"><use href="#i-search"/></svg></button><!-- [TÍNH NĂNG SÁCH] kết thúc -->
       <button class="iconbtn" id="tocBtn" type="button" aria-label="Mục lục"><svg class="ic"><use href="#i-list"/></svg></button>
       <button class="iconbtn" id="setBtn" type="button" aria-label="Cài đặt đọc"><svg class="ic"><use href="#i-tune"/></svg></button>
     </div>
@@ -375,6 +376,7 @@
     <div class="tabs" role="tablist">
       <button type="button" role="tab" id="tabToc" aria-selected="true">Mục lục</button>
       <button type="button" role="tab" id="tabBm" aria-selected="false">Dấu trang <span id="bmCount"></span></button>
+      <!-- [TÍNH NĂNG SÁCH] bắt đầu: tìm từ trong sách --><button type="button" role="tab" id="tabFind" aria-selected="false">Tìm</button><!-- [TÍNH NĂNG SÁCH] kết thúc -->
     </div>
     <button class="iconbtn" data-close type="button" aria-label="Đóng"><svg class="ic"><use href="#i-close"/></svg></button>
   </header>
@@ -385,6 +387,15 @@
     </div>
     <ol class="toc" id="tocList"></ol>
     <ul class="bms" id="bmList" hidden></ul>
+    <!-- [TÍNH NĂNG SÁCH] bắt đầu: tìm từ trong sách -->
+    <div class="find" id="findPane" hidden>
+      <div class="find-tools">
+        <label class="search" for="findIn"><svg class="ic"><use href="#i-search"/></svg><input id="findIn" type="search" placeholder="Tìm từ trong sách" autocomplete="off" enterkeyhint="search"></label>
+      </div>
+      <p class="find-sum" id="findSum">Gõ từ hoặc cụm từ cần tìm. Gõ không dấu sẽ tìm cả chữ có dấu.</p>
+      <ol class="find-list" id="findList"></ol>
+    </div>
+    <!-- [TÍNH NĂNG SÁCH] kết thúc -->
   </div>
 </aside>
 

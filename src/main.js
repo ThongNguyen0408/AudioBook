@@ -12,6 +12,7 @@ import * as voiceUi from './voice-ui.js';       // GIỌNG ĐỌC
 import * as voiceSaver from './voice-saver.js'; // GIỌNG ĐỌC
 import * as books from './books.js';            // TÍNH NĂNG SÁCH
 import * as bookmarks from './bookmarks.js';    // TÍNH NĂNG SÁCH
+import * as booksSearch from './books-search.js'; // TÍNH NĂNG SÁCH
 import * as libraryView from './library-view.js'; // GIAO DIỆN
 import * as reader from './reader.js';          // GIAO DIỆN
 
@@ -19,6 +20,7 @@ import * as reader from './reader.js';          // GIAO DIỆN
   playback.init();       // tạo bộ phát trước, các module khác dùng app.player
   books.init();
   bookmarks.init();
+  booksSearch.init();
   voiceUi.init();
   voiceSaver.init();
   libraryView.init();
