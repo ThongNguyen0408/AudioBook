@@ -251,8 +251,23 @@
           <button class="iconbtn" type="button" data-catrefresh aria-label="Làm mới kho sách"><svg class="ic st"><use href="#i-refresh"/></svg></button>
         </header>
         <div class="cat-tools">
-          <label class="search" for="catSearch"><svg class="ic"><use href="#i-search"/></svg><input id="catSearch" type="search" placeholder="Tìm tên sách, tác giả" autocomplete="off" enterkeyhint="search"></label>
+          <label class="search" for="catSearch"><svg class="ic"><use href="#i-search"/></svg><input id="catSearch" type="search" placeholder="Tìm tên sách, tác giả, người dịch" autocomplete="off" enterkeyhint="search"></label>
           <div class="filters" id="catChips" role="tablist" aria-label="Thể loại"></div>
+          <div class="sort-row cat-sort">
+            <select id="catHave" class="sort" aria-label="Lọc theo đã tải">
+              <option value="">Tất cả sách</option>
+              <option value="new">Chưa tải về</option>
+              <option value="have">Đã có trong tủ</option>
+            </select>
+            <label class="sort-lbl" for="catSort">Sắp xếp
+              <select id="catSort" class="sort">
+                <option value="genre">Theo thể loại</option>
+                <option value="title">Tên A–Z</option>
+                <option value="author">Tác giả</option>
+                <option value="new">Mới cập nhật</option>
+                <option value="small">Dung lượng nhỏ</option>
+              </select></label>
+          </div>
         </div>
         <div class="cat-list" id="catPage"></div>
       </section>
@@ -364,6 +379,10 @@
     <button class="iconbtn" data-close type="button" aria-label="Đóng"><svg class="ic"><use href="#i-close"/></svg></button>
   </header>
   <div class="body">
+    <div class="toc-tools" id="tocTools">
+      <label class="search" for="tocSearch"><svg class="ic"><use href="#i-search"/></svg><input id="tocSearch" type="search" placeholder="Tìm tên hoặc số chương" autocomplete="off" enterkeyhint="search"></label>
+      <button class="btn sm" type="button" id="tocOrder" aria-pressed="false" title="Đảo thứ tự chương">↓ Đầu → cuối</button>
+    </div>
     <ol class="toc" id="tocList"></ol>
     <ul class="bms" id="bmList" hidden></ul>
   </div>

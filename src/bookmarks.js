@@ -43,6 +43,7 @@ function renderBookmarks() {
 function showTab(bm) {
   $('#tabToc').setAttribute('aria-selected', !bm); $('#tabBm').setAttribute('aria-selected', bm);
   $('#tocList').hidden = bm; $('#bmList').hidden = !bm;
+  const tools = $('#tocTools'); if (tools) tools.hidden = bm || R.prep.length <= 8;
 }
 
 export function init() {

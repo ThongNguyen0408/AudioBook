@@ -355,12 +355,29 @@ function showSetTab(tab) {
   $('#setTabListen').setAttribute('aria-selected', setTab === 'listen');
   $('#setDrawer .body').scrollTop = 0;
 }
+/* Mục lục: tìm chương theo tên/số, đảo thứ tự (nhớ lựa chọn). */
+let tocDesc = LS.get('tocDesc', false);
+const foldVi = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
+function renderToc() {
+  const q = foldVi($('#tocSearch').value.trim());
+  const many = R.prep.length > 8;
+  $('#tocTools').hidden = !many || $('#tocList').hidden;
+  $('#tocOrder').textContent = tocDesc ? '↑ Cuối → đầu' : '↓ Đầu → cuối';
+  $('#tocOrder').setAttribute('aria-pressed', tocDesc);
+  let idx = R.prep.map((_, i) => i);
+  if (q) idx = idx.filter(i => String(i + 1) === q || foldVi(R.prep[i].title).includes(q));
+  if (tocDesc) idx.reverse();
+  $('#tocList').innerHTML = idx.length ? idx.map(i => { const c = R.prep[i];
+    return `<li><button type="button" data-ch="${i}" class="${i === R.ch ? 'cur' : i < R.ch ? 'done' : ''}"><span>${i < R.ch ? '✓' : i + 1}</span><span>${esc(c.title)}</span></button></li>`; }).join('')
+    : '<li class="toc-empty">Không thấy chương nào khớp.</li>';
+}
+
 /** Mở ngăn kéo. Với cài đặt: tab = "read" | "listen" (bỏ trống: trong trình đọc theo chế độ đang dùng). */
 function openPanel(id, tab) {
   closePanels(); $('#scrim').hidden = false; $(id).hidden = false;
   if (id === '#tocDrawer') {
-    $('#tocList').innerHTML = R.prep.map((c, i) =>
-      `<li><button type="button" data-ch="${i}" class="${i === R.ch ? 'cur' : i < R.ch ? 'done' : ''}"><span>${i < R.ch ? '✓' : i + 1}</span><span>${esc(c.title)}</span></button></li>`).join('');
+    $('#tocSearch').value = '';
+    renderToc();
     app.renderBookmarks?.(); app.showTab?.(false);
     $('#tocList .cur')?.scrollIntoView({ block: 'center' });
   }
@@ -422,6 +439,11 @@ export function init() {
 
   $('#backBtn').addEventListener('click', closeBook);
   $('#tocBtn').addEventListener('click', () => openPanel('#tocDrawer'));
+  $('#tocSearch').addEventListener('input', renderToc);
+  $('#tocOrder').addEventListener('click', () => {
+    tocDesc = !tocDesc; LS.set('tocDesc', tocDesc); renderToc();
+    $('#tocList .cur')?.scrollIntoView({ block: 'center' });
+  });
   $('#setBtn').addEventListener('click', () => openPanel('#setDrawer', mode()));
   $('#setDrawer .tabs').addEventListener('click', e => { const b = e.target.closest('[data-settab]'); if (b) showSetTab(b.dataset.settab); });
   $('#playBtn').addEventListener('click', toggle);

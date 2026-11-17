@@ -320,6 +320,11 @@ button.cover:hover{transform:translateY(-3px)}
 .drawer header{display:flex;align-items:center;justify-content:space-between;padding:12px 10px 10px 20px}
 .drawer header h3{margin:0;font-size:18px;font-weight:700}
 .drawer .body{overflow-y:auto;flex:1;padding:4px 20px 24px}
+.toc-tools{position:sticky;top:-4px;z-index:1;background:var(--surface);display:flex;gap:8px;align-items:center;padding:4px 0 8px}
+.toc-tools .search{flex:1;min-width:0}
+.toc-tools .btn{flex:none;white-space:nowrap}
+.cat-sort{flex-wrap:wrap;margin-top:6px}
+.toc-empty{color:var(--muted);font-size:14px;padding:12px 10px}
 .toc{list-style:none;margin:0;padding:0;display:grid;gap:2px}
 .toc button{width:100%;display:grid;grid-template-columns:2.4em 1fr;gap:8px;text-align:left;border:0;background:none;border-radius:12px;padding:10px 10px;font-size:14px}
 .toc button:hover{background:var(--surface-2)}

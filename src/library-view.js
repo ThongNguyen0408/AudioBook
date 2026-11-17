@@ -573,7 +573,7 @@ async function renderCatalogRows() {
   if (page === 'catalog') renderCatalogPage();
 }
 /* Trang Kho sách: ô tìm + chip thể loại; "Tất cả" xếp mỗi thể loại một kệ cuộn ngang, lọc/tìm thì ra lưới bìa. */
-const catView = { g: '', q: '' };
+const catView = { g: '', q: '', sort: LS.get('catSort', 'genre'), have: '' };
 const LOOSE = 'Sách lẻ';
 const genreOf = c => c.genre || LOOSE;
 const fold = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase();
@@ -601,7 +601,9 @@ function renderCatalogPage() {
   const list = $('#catPage');
   if (!show) { list.className = 'cat-list'; list.innerHTML = catEmpty(); return; }
   const q = fold(catView.q.trim());
-  if (!catView.g && !q && gs.length > 1) {
+  $('#catSort').value = catView.sort; $('#catHave').value = catView.have;
+  const haveOk = c => !catView.have || (catView.have === 'have') === !!c.inLibrary;
+  if (!catView.g && !q && !catView.have && catView.sort === 'genre' && gs.length > 1) {
     list.className = 'cat-list';
     list.innerHTML = gs.map(g => {
       const l = groups.get(g);
@@ -610,8 +612,17 @@ function renderCatalogPage() {
     }).join('');
     return;
   }
-  const hit = items.filter(c => (!catView.g || genreOf(c) === catView.g) &&
-    (!q || fold(c.title + ' ' + (c.author || '') + ' ' + (c.translator || '')).includes(q)));
+  const hit = items.filter(c => (!catView.g || genreOf(c) === catView.g) && haveOk(c) &&
+    (!q || fold(c.title + ' ' + (c.author || '') + ' ' + (c.translator || '') + ' ' + (c.genre || '')).includes(q)));
+  const vi = (a, b) => String(a || '').localeCompare(String(b || ''), 'vi');
+  const by = {
+    title: (a, b) => vi(a.title, b.title),
+    author: (a, b) => vi(a.author || '\uffff', b.author || '\uffff') || vi(a.title, b.title),
+    new: (a, b) => String(b.modified || '').localeCompare(String(a.modified || '')) || vi(a.title, b.title),
+    small: (a, b) => (a.sizeBytes || Infinity) - (b.sizeBytes || Infinity) || vi(a.title, b.title),
+    genre: (a, b) => (genreOf(a) === LOOSE) - (genreOf(b) === LOOSE) || vi(genreOf(a), genreOf(b)) || vi(a.title, b.title)
+  }[catView.sort];
+  if (by) hit.sort(by);
   list.className = 'cat-list tiles';
   list.innerHTML = hit.length ? hit.map(catTile).join('')
     : `<div class="card empty-card"><b>Không thấy cuốn nào</b><span>Thử từ khoá khác hoặc chọn “Tất cả”.</span></div>`;
@@ -760,6 +771,8 @@ export function init() {
   });
   // Kho sách: tìm và lọc thể loại
   $('#catSearch').addEventListener('input', e => { catView.q = e.target.value; renderCatalogPage(); });
+  $('#catSort').addEventListener('change', e => { catView.sort = e.target.value; LS.set('catSort', catView.sort); renderCatalogPage(); });
+  $('#catHave').addEventListener('change', e => { catView.have = e.target.value; renderCatalogPage(); });
   $('#pgCatalog').addEventListener('click', e => {
     const g = e.target.closest('[data-catg]'); if (!g) return;
     e.stopPropagation(); catView.g = g.dataset.catg; renderCatalogPage();
