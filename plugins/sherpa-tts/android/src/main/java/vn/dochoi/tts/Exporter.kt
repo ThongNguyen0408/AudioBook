@@ -1,8 +1,13 @@
 package vn.dochoi.tts
 
+import android.content.BroadcastReceiver
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.os.SystemClock
+import androidx.core.content.ContextCompat
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaExtractor
@@ -166,10 +171,11 @@ object Exporter {
                 if (queue.firstOrNull() == bookId && worker != null) cancelId = bookId else queue.remove(bookId)
             }
         }
+        wakeWaiter()
     }
 
     /** Dịch vụ nền bị Android dừng (hết thời gian cho phép): dừng tạm, lần sau mở app làm tiếp. */
-    fun pauseAll() { synchronized(lock) { stopAll = true } }
+    fun pauseAll() { synchronized(lock) { stopAll = true }; wakeWaiter() }
 
     /** Xoá cả cuốn (ch = null) hoặc một chương. */
     fun delete(ctx: Context, bookId: String, ch: Int?) {
@@ -373,6 +379,112 @@ object Exporter {
         return Environment.DIRECTORY_MUSIC + "/AudioBook/" + f.name
     }
 
+    /* ---------------- Giữ pin ---------------- */
+    // Tạo giọng AI dùng hết sức CPU hàng giờ liền: xuất 10 chương lúc không cắm sạc có thể làm cạn pin qua đêm.
+    // Nên mặc định chỉ xuất khi máy đang cắm sạc; rút sạc thì tạm dừng (thả wakelock để máy ngủ),
+    // cắm lại thì làm tiếp. Tắt tuỳ chọn này thì vẫn luôn dừng khi pin còn dưới LOW_BATTERY %.
+
+    private const val LOW_BATTERY = 30
+    private val waitLock = Object()
+    /** Đang chờ cắm sạc (ExportService không giữ wakelock lúc này). */
+    @Volatile var waiting = false; private set
+    private var powerRx: BroadcastReceiver? = null
+    @Volatile private var powerAt = 0L
+    @Volatile private var powerCache = Pair(true, 100)
+
+    fun chargeOnly(ctx: Context): Boolean = prefs(ctx).getBoolean("exportChargeOnly", true)
+    fun setChargeOnly(ctx: Context, v: Boolean) {
+        prefs(ctx).edit().putBoolean("exportChargeOnly", v).apply()
+        powerAt = 0L; wakeWaiter()
+    }
+
+    private fun wakeWaiter() { synchronized(waitLock) { waitLock.notifyAll() } }
+
+    /**
+     * (đang cắm sạc, % pin), hỏi hệ thống tối đa mỗi 15 giây. Dùng "đang cắm" chứ không phải "đang sạc":
+     * máy Samsung bật "Bảo vệ pin" ngừng sạc ở 85% nhưng vẫn đang cắm, vẫn được xuất.
+     */
+    private fun power(ctx: Context): Pair<Boolean, Int> {
+        val now = SystemClock.elapsedRealtime()
+        if (powerAt != 0L && now - powerAt < 15_000) return powerCache
+        powerAt = now
+        powerCache = try {
+            val i = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val plugged = (i?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+            val lv = i?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val sc = i?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+            Pair(plugged, if (lv >= 0 && sc > 0) lv * 100 / sc else 100)
+        } catch (_: Exception) { Pair(true, 100) }
+        return powerCache
+    }
+
+    /** Lý do phải tạm dừng: "charge" (chờ cắm sạc), "low" (pin yếu), "" = được xuất. */
+    private fun waitReason(ctx: Context): String {
+        val (plugged, pct) = power(ctx)
+        return when {
+            plugged -> ""
+            chargeOnly(ctx) -> "charge"
+            pct <= LOW_BATTERY -> "low"
+            else -> ""
+        }
+    }
+
+    /** Trạng thái pin cho giao diện. */
+    fun powerInfo(ctx: Context): JSObject {
+        val (plugged, pct) = power(ctx)
+        val o = JSObject()
+        o.put("exportCharge", chargeOnly(ctx)); o.put("plugged", plugged); o.put("battery", pct)
+        return o
+    }
+
+    private fun listenPower(ctx: Context, on: Boolean) {
+        val app = ctx.applicationContext
+        if (on && powerRx == null) {
+            powerRx = object : BroadcastReceiver() {
+                override fun onReceive(c: Context, i: Intent) {
+                    powerAt = 0L
+                    // Giữ CPU thức ngay để luồng xuất kịp chạy tiếp
+                    if (i.action == Intent.ACTION_POWER_CONNECTED) ExportService.hold(true)
+                    wakeWaiter()
+                }
+            }
+            val f = IntentFilter().apply { addAction(Intent.ACTION_POWER_CONNECTED); addAction(Intent.ACTION_POWER_DISCONNECTED) }
+            try { ContextCompat.registerReceiver(app, powerRx, f, ContextCompat.RECEIVER_NOT_EXPORTED) } catch (_: Exception) { powerRx = null }
+        } else if (!on && powerRx != null) {
+            try { app.unregisterReceiver(powerRx) } catch (_: Exception) {}
+            powerRx = null
+        }
+    }
+
+    /**
+     * Gọi trước mỗi câu. Không được xuất (rút sạc / pin yếu) thì thả wakelock và chờ tới khi cắm sạc.
+     * Trả false nếu bị huỷ hoặc dừng trong lúc chờ.
+     */
+    private fun awaitPower(ctx: Context, bookId: String): Boolean {
+        var why = waitReason(ctx)
+        if (why.isEmpty()) return true
+        listenPower(ctx, true)
+        waiting = true
+        try {
+            while (why.isNotEmpty()) {
+                if (stopAll || cancelId == bookId) return false
+                ExportService.hold(false)
+                val o = try { JSObject(progress?.toString() ?: "{}") } catch (_: Exception) { JSObject() }
+                o.put("state", "running"); o.put("bookId", bookId); o.put("wait", why); o.remove("etaSec")
+                progress = o
+                emit("export", o); ExportService.update(ctx, o, true)
+                synchronized(waitLock) { waitLock.wait(10 * 60_000L) }
+                powerAt = 0L
+                why = waitReason(ctx)
+            }
+        } finally {
+            waiting = false
+            listenPower(ctx, false)
+            ExportService.hold(true)
+        }
+        return !(stopAll || cancelId == bookId)
+    }
+
     /* ---------------- Luồng xuất ---------------- */
 
     private fun ensureWorker(ctx: Context) {
@@ -417,7 +529,7 @@ object Exporter {
         val todo = (0 until arr.length()).map { arr.getJSONObject(it) }
         val totalSents = todo.sumOf { it.optJSONArray("sentences")?.length() ?: 0 }.coerceAtLeast(1)
         var doneSents = 0
-        val t0 = System.currentTimeMillis()
+        var t0 = System.currentTimeMillis()
         val engine = Player.newEngine(ctx, ix.optString("voiceId"), ix.optInt("speaker")) as? PcmEngine
             ?: throw IllegalStateException("Giọng này chưa cài hoặc không xuất tệp được")
         try {
@@ -433,6 +545,9 @@ object Exporter {
                     throw IllegalStateException("Tệp nghe đã đạt giới hạn ${gb(limitMb(ctx))}. Hãy xoá bớt tệp hoặc tăng giới hạn ở thẻ Tệp nghe.")
                 val res = renderChapter(engine, File(dir, "$ch.m4a"), sents) { i ->
                     if (stopAll || cancelId == bookId) return@renderChapter false
+                    val w0 = System.currentTimeMillis()
+                    if (!awaitPower(ctx, bookId)) return@renderChapter false
+                    t0 += System.currentTimeMillis() - w0 // thời gian chờ sạc không tính vào ước lượng
                     val done = doneSents + i
                     val el = (System.currentTimeMillis() - t0) / 1000.0
                     val o = JSObject()

@@ -182,6 +182,19 @@ public class SherpaTtsPlugin extends Plugin {
         call.resolve(r);
     }
 
+    /** Chỉ xuất tệp nghe khi đang cắm sạc: Sherpa.setExportCharge({ on }). */
+    @PluginMethod
+    public void setExportCharge(PluginCall call) {
+        Exporter.INSTANCE.setChargeOnly(getContext(), Boolean.TRUE.equals(call.getBoolean("on", true)));
+        call.resolve();
+    }
+
+    /** { exportCharge, plugged, battery (%) }. */
+    @PluginMethod
+    public void exportPower(PluginCall call) {
+        call.resolve(Exporter.INSTANCE.powerInfo(getContext()));
+    }
+
     @PluginMethod
     public void setOptions(PluginCall call) {
         Player.INSTANCE.setOptions(call.getFloat("rate"), call.getString("voice"), call.getInt("speaker"), call.getFloat("volume"), call.getFloat("expressive"));

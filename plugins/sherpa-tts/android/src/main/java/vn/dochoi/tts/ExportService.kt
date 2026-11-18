@@ -39,12 +39,21 @@ class ExportService : Service() {
         }
 
         /** Cập nhật thanh tiến độ (tối đa ~1 lần/giây để không làm chậm máy). */
-        fun update(ctx: Context, p: JSObject) {
+        fun update(ctx: Context, p: JSObject, now0: Boolean = false) {
             last = p
             val now = System.currentTimeMillis()
-            if (now - lastPost < 1000) return
+            if (!now0 && now - lastPost < 1000) return
             lastPost = now
             instance?.post()
+        }
+
+        /** Giữ / thả wakelock: thả khi đang chờ cắm sạc để máy được ngủ sâu. */
+        fun hold(on: Boolean) {
+            val w = instance?.wake ?: return
+            try {
+                if (on) { if (!w.isHeld) w.acquire(6 * 60 * 60 * 1000L) }
+                else if (w.isHeld) w.release()
+            } catch (_: Exception) {}
         }
 
         fun finish(ctx: Context, count: Int, title: String, err: String) {
@@ -100,7 +109,7 @@ class ExportService : Service() {
         } catch (_: Exception) {}
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
         wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "DocHo:export").apply {
-            setReferenceCounted(false); acquire(6 * 60 * 60 * 1000L)
+            setReferenceCounted(false); if (!Exporter.waiting) acquire(6 * 60 * 60 * 1000L)
         }
     }
 
@@ -136,6 +145,7 @@ class ExportService : Service() {
     private fun build(): android.app.Notification {
         val p = last
         val pct = p?.optInt("pct") ?: 0
+        val why = p?.optString("wait") ?: ""
         val eta = p?.optLong("etaSec", -1) ?: -1
         val etaTxt = when {
             eta < 0 -> ""
@@ -147,8 +157,13 @@ class ExportService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("Đang xuất: " + (p?.optString("title")?.ifEmpty { null } ?: "tệp nghe"))
-            .setContentText(if (p == null) "Đang chuẩn bị giọng đọc…" else "$pct%" + (p.optString("chTitle").let { if (it.isNotEmpty()) " · $it" else "" }) + etaTxt)
+            .setContentTitle((if (why.isEmpty()) "Đang xuất: " else "Tạm dừng xuất: ") + (p?.optString("title")?.ifEmpty { null } ?: "tệp nghe"))
+            .setContentText(when {
+                p == null -> "Đang chuẩn bị giọng đọc…"
+                why == "charge" -> "$pct% · cắm sạc để làm tiếp (giữ pin)"
+                why == "low" -> "$pct% · pin yếu, cắm sạc để làm tiếp"
+                else -> "$pct%" + (p.optString("chTitle").let { if (it.isNotEmpty()) " · $it" else "" }) + etaTxt
+            })
             .setProgress(100, pct, p == null)
             .setOngoing(true)
             .setOnlyAlertOnce(true)

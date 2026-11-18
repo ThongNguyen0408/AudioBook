@@ -47,7 +47,7 @@ async function bookData(id) {
 
 async function exportDialog(id) {
   if (!canExport()) { toast('Xuất tệp nghe chỉ có trên bản Android.', true); return; }
-  const [bd, vo, ls] = await Promise.all([bookData(id), voiceOptions(), listExports()]);
+  const [bd, vo, ls, pw] = await Promise.all([bookData(id), voiceOptions(), listExports(), app.player.exportPower?.() || null]);
   if (!bd) { toast('Không đọc được nội dung sách', true); return; }
   const { meta, prep } = bd;
   if (!vo.list.length) {
@@ -218,6 +218,8 @@ async function exportDialog(id) {
       </div>
       <p class="xp-est" id="xpEst"></p>
       <button type="button" class="btn primary xp-go" id="xpGo"><svg class="ic st"><use href="#i-export"/></svg>Bắt đầu xuất</button>
+      ${pw ? `<label class="xp-voice xp-auto"><input type="checkbox" id="xpCharge"${pw.exportCharge ? ' checked' : ''}>
+        <span><b>Chỉ xuất khi đang cắm sạc</b><small>Tạo giọng AI rất tốn pin. Rút sạc thì tạm dừng, cắm lại thì làm tiếp${pw.plugged ? '' : ' · máy đang không cắm sạc'}. Tắt mục này thì vẫn tự dừng khi pin dưới 30%.</small></span></label>` : ''}
       <h4>Tự xuất khi nghe</h4>
       <label class="xp-voice xp-auto"><input type="checkbox" id="xpAuto"${A ? ' checked' : ''}>
         <span><b>Luôn xuất sẵn các chương sắp nghe</b><small>Nghe tới đâu, máy tự xuất tiếp tới đó. Không cần chọn chương.</small></span></label>
@@ -241,6 +243,7 @@ async function exportDialog(id) {
   const shown = () => D.q.trim() ? [...$('#xpChs').querySelectorAll('.xp-ch')].map(l => +l.dataset.i) : prep.map((_, i) => i);
   body.addEventListener('change', e => {
     const t = e.target;
+    if (t.id === 'xpCharge') { app.player.setExportCharge?.(t.checked); if (pw) pw.exportCharge = t.checked; return; }
     if (t.id === 'xpAuto' || t.id === 'xpAutoClean') {
       $('#xpAutoOpt').hidden = !$('#xpAuto').checked;
       saveAuto();
@@ -339,7 +342,8 @@ async function startExport(D, todo) {
     });
   } catch (e) { toast(e?.message || 'Không bắt đầu xuất được', true); return; }
   closeSheet();
-  toast('Đang xuất ở chế độ nền · xem tiến độ ở thẻ Tệp nghe');
+  const pw = await app.player.exportPower?.();
+  toast(pw?.exportCharge && !pw.plugged ? 'Sẽ xuất khi cắm sạc · xem ở thẻ Tệp nghe' : 'Đang xuất ở chế độ nền · xem tiến độ ở thẻ Tệp nghe');
   st.list = null;
   if (isOpen()) renderFiles();
 }
@@ -455,10 +459,11 @@ function paintRun() {
   const el = $('#xpRun'); if (!el) return;
   const p = st.run;
   if (!p) { el.innerHTML = ''; return; }
-  el.innerHTML = `<div class="card xp-run"><div class="xp-run-h"><b>Đang xuất: ${esc(p.title || '')}</b>
+  const wait = p.wait === 'charge' ? ' · <b>chờ cắm sạc để làm tiếp</b>' : p.wait === 'low' ? ' · <b>pin yếu, cắm sạc để làm tiếp</b>' : '';
+  el.innerHTML = `<div class="card xp-run"><div class="xp-run-h"><b>${p.wait ? 'Tạm dừng' : 'Đang xuất'}: ${esc(p.title || '')}</b>
       <button class="btn sm ghost" type="button" data-xact="cancel" data-xb="${esc(p.bookId)}">Huỷ</button></div>
     <div class="xp-bar"><i style="width:${p.pct || 0}%"></i></div>
-    <small>${p.pct || 0}% · phần ${(p.chDone || 0) + 1}/${p.chTotal || 1}${p.chTitle ? ': ' + esc(p.chTitle) : ''}${p.etaSec != null ? ' · ' + fmtEta(p.etaSec) : ''}</small></div>`;
+    <small>${p.pct || 0}% · phần ${(p.chDone || 0) + 1}/${p.chTotal || 1}${p.chTitle ? ': ' + esc(p.chTitle) : ''}${p.etaSec != null && !p.wait ? ' · ' + fmtEta(p.etaSec) : ''}${wait}</small></div>`;
 }
 
 /** Nhận một tệp (cả cuốn hoặc một phần) rồi làm việc fn với nó. */

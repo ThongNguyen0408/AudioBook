@@ -133,6 +133,10 @@ export class NativePlayer {
   exportStart(data) {
     return Sherpa.exportStart({ ...data, chapters: data.chapters.map(c => ({ ...c, sentences: c.sentences.map(applyDict) })) });
   }
+  /** { exportCharge, plugged, battery } hoặc null nếu bản app cũ chưa có. */
+  exportPower() { return Sherpa.exportPower().catch(() => null); }
+  /** Chỉ xuất khi đang cắm sạc (mặc định bật). */
+  setExportCharge(on) { return Sherpa.setExportCharge({ on: !!on }).catch(() => {}); }
   exportCancel(bookId) { return Sherpa.exportCancel(bookId ? { bookId } : {}); }
   exportList() { return Sherpa.exportList(); }
   exportDelete(bookId, ch) { return Sherpa.exportDelete(ch == null ? { bookId } : { bookId, ch }); }
