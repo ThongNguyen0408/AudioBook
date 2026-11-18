@@ -1,6 +1,6 @@
 {
   "name": "audiobook",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "private": true,
   "description": "AudioBook: đọc sách như máy đọc sách và nghe sách nói bằng giọng AI tiếng Việt chạy ngay trên điện thoại",
   "type": "module",

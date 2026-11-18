@@ -5,6 +5,17 @@ Số phiên bản hiện trong app (nút ⓘ ở Trang chủ), trong tên tệp 
 
 Cách đánh số `A.B.C`: sửa lỗi nhỏ tăng `C`, thêm tính năng tăng `B`, thay đổi lớn tăng `A`.
 
+## 1.7.0 (18/11/2026)
+
+- **Tiết kiệm pin toàn app:**
+  - Khi app chạy nền, không còn đánh thức giao diện sau mỗi câu; chỉ cập nhật khi đổi chương hoặc 30 giây một lần.
+  - Lưu vị trí đang nghe khi đổi chương, 10 giây một lần hoặc khi dừng, thay vì sau mỗi câu.
+  - Phát tệp nghe đã xuất nghỉ đến câu kế tiếp thay vì kiểm tra 5 lần mỗi giây.
+  - Bỏ hiệu ứng nhấp nháy và đĩa xoay chạy liên tục ở nút nghe nhanh.
+  - Chế độ tiết kiệm pin bật sẵn.
+- **Giao diện màn hình hẹp:** thanh điều hướng dưới và nút nghe nhanh không còn bị lệch ra mép; tên chương luôn căn trái; thanh đầu trang đọc hiện được nhiều chữ hơn.
+- **Số phút còn lại:** bỏ dấu "~" dễ bị nhầm thành dấu trừ.
+
 ## 1.6.0 (17/11/2026)
 
 - **Tìm từ trong sách** (giống Kindle): nút kính lúp trên thanh đọc, hoặc tab "Tìm" trong Mục lục.
