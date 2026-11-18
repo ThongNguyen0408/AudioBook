@@ -258,9 +258,9 @@ button.cover:hover{transform:translateY(-3px)}
 .mini-cover{display:block;width:100%;height:100%;border-radius:50%;overflow:hidden;border:2px solid var(--nav-bg);background:var(--surface-2)}
 .mini-state{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:rgba(0,0,0,.55);color:#fff;backdrop-filter:blur(4px)}
 .mini-state .ic{width:14px;height:14px}
-.mini.playing .mini-ring{animation:pulse 2.4s ease-in-out infinite}
-.mini.playing .mini-cover .cover{animation:spin 14s linear infinite}
-@keyframes pulse{50%{filter:brightness(1.25)}}
+/* Tiết kiệm pin: không xoay bìa / nhấp nháy liên tục khi đang phát (nằm dưới lớp làm mờ nên phải vẽ lại mỗi khung hình).
+   Vòng tiến độ đổi màu nhấn là đủ báo đang phát. */
+.mini.playing{border-color:var(--accent)}
 
 /* ---------- Trình đọc ---------- */
 #readView{position:relative;height:100%;display:flex;flex-direction:column;background:var(--rbg);color:var(--rfg);

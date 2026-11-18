@@ -368,11 +368,11 @@ async function autoPrep(id) {
 }
 async function autoAhead(bookId, ch, force) {
   const cfg = autoGet(bookId); if (!cfg || !canExport()) return;
-  // Tiết kiệm pin (không cắm sạc): không tự xuất trước chương
-  if (await app.powerSaverActive?.()) return;
   auto.ch[bookId] = ch;
   const key = bookId + ':' + ch;
   if ((!force && key === auto.last) || auto.busy) return;
+  // Tiết kiệm pin (không cắm sạc): không tự xuất trước chương
+  if (await app.powerSaverActive?.()) return;
   auto.busy = true; auto.last = key;
   try {
     const bd = await autoPrep(bookId); if (!bd) return;

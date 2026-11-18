@@ -53,6 +53,19 @@ public class SherpaTtsPlugin extends Plugin {
         fx.execute(() -> { try { Exporter.INSTANCE.resumePending(getContext()); } catch (Exception ignored) {} });
     }
 
+    /* ---------------- Giao diện ẩn / hiện: bớt sự kiện gửi sang WebView để tiết kiệm pin ---------------- */
+    @Override
+    protected void handleOnPause() {
+        super.handleOnPause();
+        Player.INSTANCE.setBackground(true);
+    }
+
+    @Override
+    protected void handleOnResume() {
+        super.handleOnResume();
+        Player.INSTANCE.setBackground(false);
+    }
+
     /* ---------------- Nhận "Chia sẻ" từ app khác ---------------- */
     private String sharedText = null, sharedSubject = null;
 

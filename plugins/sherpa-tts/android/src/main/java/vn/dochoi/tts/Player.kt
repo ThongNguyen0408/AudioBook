@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.os.Build
+import android.os.SystemClock
 import android.os.Handler
 import android.os.Looper
 import com.getcapacitor.JSObject
@@ -65,6 +66,30 @@ object Player {
     var emitter: ((String, JSObject) -> Unit)? = null
     /** PlaybackService gắn vào đây để cập nhật thông báo. */
     var onChange: (() -> Unit)? = null
+
+    /*
+     * Tiết kiệm pin khi tắt màn hình / app chạy nền: mỗi sự kiện gửi sang JavaScript đánh thức WebView
+     * (một tiến trình riêng, khá nặng). Lúc giao diện không hiện, vị trí câu chỉ gửi khi đổi chương
+     * hoặc mỗi BG_EMIT_MS (đủ cho thống kê giờ nghe và đồng bộ), tình trạng tạo giọng chỉ gửi khi đổi
+     * trạng thái chờ. App hiện lại thì gửi bù một lần (setBackground(false)).
+     */
+    private const val BG_EMIT_MS = 30_000L
+    @Volatile private var background = false
+    private var jsStale = false
+    private var lastJsAt = 0L
+    private var lastJsCh = -1
+    private var lastJsBuffering: Boolean? = null
+    private var lastPosSave = 0L
+    private var lastPosCh = -1
+
+    /** Gọi từ plugin khi Activity bị ẩn / hiện lại. */
+    fun setBackground(bg: Boolean) { main.post {
+        background = bg
+        if (!bg && bookId.isNotEmpty()) {
+            if (jsStale) emitProgressJs()
+            prep?.let { emitPrepJs(it) }
+        }
+    } }
 
     private val prefs by lazy { app.getSharedPreferences("doc_ho", Context.MODE_PRIVATE) }
 
@@ -485,7 +510,10 @@ object Player {
             var i = idx
             while (i + 1 < fa.starts.size && fa.starts[i + 1] <= pos + 60) i++
             if (i != idx) { idx = i; emitProgress() }
-            main.postDelayed(this, 200)
+            // Ngủ tới đầu câu sau (thay vì thức dậy 5 lần mỗi giây), tối đa 2 giây để hẹn giờ vẫn chính xác
+            val next = fa.starts.getOrNull(i + 1)
+            val wait = if (next == null) 2000L else ((next - pos - 60) / rate.coerceAtLeast(0.25f)).toLong()
+            main.postDelayed(this, wait.coerceIn(50L, 2000L))
         }
     }
 
@@ -517,13 +545,28 @@ object Player {
     private fun emit(name: String, data: JSObject) { emitter?.invoke(name, data) }
 
     private fun emitProgress() {
-        prefs.edit().putString("pos_$bookId", "$ch:$idx").apply()
-        val o = JSObject(); o.put("ch", ch); o.put("idx", idx); o.put("bookId", bookId)
-        emit("progress", o)
+        // Ghi vị trí: khi đổi chương hoặc mỗi 10 giây (và luôn ghi khi dừng, xem emitState), không ghi đĩa mỗi câu
+        val now = SystemClock.elapsedRealtime()
+        if (ch != lastPosCh || now - lastPosSave >= 10_000) savePos()
+        if (!background || ch != lastJsCh || now - lastJsAt >= BG_EMIT_MS) emitProgressJs() else jsStale = true
         onChange?.invoke()
     }
 
+    private fun savePos() {
+        if (bookId.isEmpty()) return
+        lastPosSave = SystemClock.elapsedRealtime(); lastPosCh = ch
+        prefs.edit().putString("pos_$bookId", "$ch:$idx").apply()
+    }
+
+    private fun emitProgressJs() {
+        jsStale = false; lastJsAt = SystemClock.elapsedRealtime(); lastJsCh = ch
+        val o = JSObject(); o.put("ch", ch); o.put("idx", idx); o.put("bookId", bookId)
+        emit("progress", o)
+    }
+
     private fun emitState() {
+        if (!playing) savePos()
+        if (jsStale) emitProgressJs() // dừng / hết giờ hẹn khi đang chạy nền: báo đúng câu cuối
         Ambient.onNarration(playing)
         val o = JSObject(); o.put("playing", playing)
         emit("state", o)
@@ -534,12 +577,18 @@ object Player {
     var prep: Prep? = null; private set
     private fun emitPrep(p: Prep) {
         prep = p
+        val buf = p.buffering && playing
+        if (!background || buf != lastJsBuffering) emitPrepJs(p)
+        onChange?.invoke()
+    }
+
+    private fun emitPrepJs(p: Prep) {
+        lastJsBuffering = p.buffering && playing
         val o = JSObject()
         o.put("buffering", p.buffering && playing); o.put("pct", p.waitPct)
         o.put("ready", p.ready); o.put("total", p.total); o.put("working", p.working)
         o.put("bookId", bookId); o.put("ch", ch); o.put("file", fromFile)
         emit("prep", o)
-        onChange?.invoke()
     }
 
     private fun emitError(msg: String) {

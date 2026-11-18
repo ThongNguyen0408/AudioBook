@@ -27,7 +27,8 @@ object PowerSaver {
 
     private val prefs by lazy { Player.app.getSharedPreferences("doc_ho", Context.MODE_PRIVATE) }
 
-    fun load() { on = prefs.getBoolean("powerSaver", false) }
+    /** Mặc định BẬT (ưu tiên pin); ai đã tự tắt thì giữ nguyên lựa chọn. */
+    fun load() { on = prefs.getBoolean("powerSaver", true) }
 
     fun set(v: Boolean) {
         on = v

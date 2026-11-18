@@ -5,13 +5,16 @@ import { toast } from './ui.js';
 import { WebPlayer } from './player-web.js';
 import { NativePlayer, isNative } from './player-native.js';
 
+let lastCh = -1, lastBook = '';
+
 export function init() {
   const handlers = {
     onProgress(ch, idx, bookId) {
       if (!R.meta || (bookId && bookId !== R.meta.id)) return;
       if (ch !== R.ch) app.renderChapter(ch, false);
       R.idx = idx; app.mark(idx);
-      if (R.playing) app.onListenPos?.(R.meta.id, ch); // voice-export.js: tự xuất sẵn các chương sắp nghe
+      // voice-export.js: tự xuất sẵn các chương sắp nghe (chỉ cần báo khi sang chương mới)
+      if (R.playing && (ch !== lastCh || R.meta.id !== lastBook)) { lastCh = ch; lastBook = R.meta.id; app.onListenPos?.(R.meta.id, ch); }
     },
     onState(playing) { R.playing = playing; app.setPlayIcon(); },
     onPrep(e) { R.tts = e; app.setPlayIcon(); app.onPrepInfo?.(e); },
