@@ -217,7 +217,7 @@ function leftLabel(m) {
   const chars = (app.bookChars?.(m) || 0) * (1 - pctOf(m) / 100);
   const min = Math.round(chars / 1000);
   if (min < 1) return 'sắp xong';
-  return min < 60 ? `còn ~${min} phút` : `còn ~${Math.floor(min / 60)} giờ ${min % 60 ? (min % 60) + ' phút' : ''}`.trim();
+  return min < 60 ? `còn ${min} phút` : `còn ${Math.floor(min / 60)} giờ ${min % 60 ? (min % 60) + ' phút' : ''}`.trim();
 }
 /** Thẻ lớn "Tiếp tục đọc" (hoặc lời mời bắt đầu khi chưa đọc cuốn nào). */
 function heroCard(m, kind) {
@@ -229,7 +229,7 @@ function heroCard(m, kind) {
       <p class="eyebrow">${eyebrowTxt}</p>
       <h2 class="hero-t">${esc(m.title)}</h2>
       <p class="hero-s">${esc(subLine(m))}</p>
-      ${kind === 'new' ? `<p class="hero-ch">${(m.chLen || []).length} phần · đọc ~${Math.max(1, Math.round((app.bookChars?.(m) || 0) / 1000))} phút</p>`
+      ${kind === 'new' ? `<p class="hero-ch">${(m.chLen || []).length} phần · đọc ${Math.max(1, Math.round((app.bookChars?.(m) || 0) / 1000))} phút</p>`
         : `${m.chTitle ? `<p class="hero-ch">${esc(m.chTitle)}</p>` : ''}
       <div class="hero-prog"><span class="bar"><i style="width:${Math.max(2, pct)}%"></i></span><span>${pct}% · ${leftLabel(m)}</span></div>`}
     </div>
@@ -458,7 +458,7 @@ function infoSheet(id) {
       ${row('Trạng thái', st === 'reading' ? `Đang đọc · ${pct}%` : STATUS_LBL[st])}
       ${row('Đang ở', m.lastOpened && m.chTitle ? esc(m.chTitle) : '')}
       ${row('Độ dài', `${(m.chLen || []).length} phần · khoảng ${Math.round(chars / 4.6).toLocaleString('vi-VN')} chữ`)}
-      ${row('Thời gian', `đọc ~${mins(chars, 1000)} · nghe ~${mins(chars, 840)}`)}
+      ${row('Thời gian', `đọc ${mins(chars, 1000)} · nghe ${mins(chars, 840)}`)}
       ${row('Định dạng', esc([m.format, m.sizeBytes ? fmtSize(m.sizeBytes) : ''].filter(Boolean).join(' · ')))}
       ${row('Thêm vào', new Date(m.added).toLocaleDateString('vi-VN'))}
       ${row('Mở lần cuối', m.lastOpened ? ago(m.lastOpened) : '')}

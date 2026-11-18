@@ -105,7 +105,7 @@ function updateReadInfo() {
   const left = charsLeft(paged ? firstSentenceOnPage(pg.page) : R.idx);
   const mins = Math.round(left / READ_CPM);
   $('#footPage').textContent = paged ? `Trang ${pg.page + 1}/${pg.pages} · ${R.prep[R.ch]?.title || ''}` : (R.prep[R.ch]?.title || '');
-  $('#footInfo').textContent = `${app.bookPct(R.meta)}% sách · ${mins < 1 ? (left ? 'còn chưa tới 1 phút' : 'hết phần') : `còn ~${mins} phút phần này`}`;
+  $('#footInfo').textContent = `${app.bookPct(R.meta)}% sách · ${mins < 1 ? (left ? 'còn chưa tới 1 phút' : 'hết phần') : `còn ${mins} phút phần này`}`;
   $('#pageSeek').max = Math.max(0, (paged ? pg.pages : R.sents.length) - 1);
   $('#pageSeek').value = paged ? pg.page : R.idx;
   $('#pageLbl').textContent = paged ? `${pg.page + 1}/${pg.pages}` : `${R.idx + 1}/${R.sents.length}`;
@@ -223,7 +223,7 @@ function mark(i, forceScroll = false, follow = true) {
   setPos(i);
   $('#pctLbl').textContent = app.bookPct(m) + '%';
   const remain = R.cum[R.cum.length - 1] - R.cum[i];
-  $('#remainLbl').textContent = `còn ~${Math.max(1, Math.round(remain / (14 * settings.rate) / 60))} phút phần này`;
+  $('#remainLbl').textContent = `còn ${Math.max(1, Math.round(remain / (14 * settings.rate) / 60))} phút phần này`;
   updateReadInfo();
   app.updateBmUI?.();
   app.onSentence?.(R.ch, i); // móc cho thống kê, ghi chú… (vùng TÍNH NĂNG SÁCH)

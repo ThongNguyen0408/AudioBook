@@ -72,7 +72,7 @@ function updateCount() {
   const t = $('#stText').value;
   const link = isLinkOnly(t) ? findUrl(t) : '';
   const w = link ? 0 : words(t);
-  $('#stCount').textContent = link ? 'Đường link' : w ? `${w.toLocaleString('vi-VN')} chữ · ~${fmtMin(t.trim().length)} nghe` : 'Chưa có chữ';
+  $('#stCount').textContent = link ? 'Đường link' : w ? `${w.toLocaleString('vi-VN')} chữ · ${fmtMin(t.trim().length)} nghe` : 'Chưa có chữ';
   const box = $('#stLink');
   box.hidden = !link;
   if (link) {
@@ -178,10 +178,10 @@ function renderPreview() {
     const { content } = makeBook(parsePlain(raw, 'x'));
     const ch = content.chapters;
     const total = ch.reduce((a, c) => a + c.paras.join(' ').length, 0);
-    box.innerHTML = `<p class="stp-sum"><b>${ch.length} mục</b> · ${words(raw).toLocaleString('vi-VN')} chữ · ~${fmtMin(total)} nghe</p>
+    box.innerHTML = `<p class="stp-sum"><b>${ch.length} mục</b> · ${words(raw).toLocaleString('vi-VN')} chữ · ${fmtMin(total)} nghe</p>
       <ol class="stp-list">${ch.slice(0, 40).map(c => {
         const n = c.paras.join(' ').length;
-        return `<li><b>${esc(c.title)}</b><span>${esc(c.paras[0].slice(0, 110))}${c.paras[0].length > 110 ? '…' : ''}</span><small>${c.paras.length} đoạn · ~${fmtMin(n)}</small></li>`;
+        return `<li><b>${esc(c.title)}</b><span>${esc(c.paras[0].slice(0, 110))}${c.paras[0].length > 110 ? '…' : ''}</span><small>${c.paras.length} đoạn · ${fmtMin(n)}</small></li>`;
       }).join('')}</ol>
       ${ch.length > 40 ? `<p class="hint">…và ${ch.length - 40} mục nữa.</p>` : ''}
       ${ch.length === 1 && total > 20000 ? '<p class="hint">Chỉ có một mục vì không thấy dòng “Chương 1”, “Phần 2”… Bài dài vẫn tự chia thành nhiều phần khi đọc.</p>' : ''}`;
@@ -210,7 +210,7 @@ let lastAll = [];
 function renderQueue(all = lastAll) {
   lastAll = all;
   const { todo, done } = queueOf(all);
-  $('#laterN').textContent = todo.length ? `${todo.length} bài · ~${fmtMin(todo.reduce((a, m) => a + left(m), 0))}` : '';
+  $('#laterN').textContent = todo.length ? `${todo.length} bài · ${fmtMin(todo.reduce((a, m) => a + left(m), 0))}` : '';
   $('#laterPlay').hidden = !todo.length;
   $('#laterAuto').checked = autoNext();
   $('#laterEmpty').hidden = !!(todo.length || done.length);
@@ -224,7 +224,7 @@ function row(m) {
   const done = app.isDone(m);
   const pct = app.bookPct?.(m) || 0;
   const src = m.src ? hostOf(m.src) : m.format === 'VĂN BẢN' ? 'Văn bản dán' : m.author || m.format;
-  const st = done ? 'Đã nghe xong' : m.lastOpened ? `${pct}% · còn ~${fmtMin(left(m))}` : `~${fmtMin(app.bookChars?.(m) || 0)} · ${ago(m.added)}`;
+  const st = done ? 'Đã nghe xong' : m.lastOpened ? `${pct}% · còn ${fmtMin(left(m))}` : `${fmtMin(app.bookChars?.(m) || 0)} · ${ago(m.added)}`;
   const playing = R.meta?.id === m.id;
   return `<div class="lq-item${done ? ' done' : ''}${playing ? ' cur' : ''}">
     <button class="lq-check" type="button" data-lqdone="${m.id}" aria-pressed="${done}" aria-label="${done ? 'Bỏ đánh dấu đã nghe' : 'Đánh dấu đã nghe'}: ${esc(m.title)}"><svg class="ic"><use href="#i-check"/></svg></button>
