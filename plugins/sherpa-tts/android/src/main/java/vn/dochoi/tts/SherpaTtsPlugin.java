@@ -10,7 +10,19 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import androidx.activity.result.ActivityResult;
 import com.getcapacitor.annotation.Permission;
 
+import android.app.ActivityManager;
+import android.app.ApplicationExitInfo;
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.ViewGroup;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebView;
+
+import com.getcapacitor.WebViewListener;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -51,6 +63,45 @@ public class SherpaTtsPlugin extends Plugin {
         keepShared(getActivity() != null ? getActivity().getIntent() : null);
         // Xuất tệp nghe bị tắt giữa chừng lần trước: làm tiếp
         fx.execute(() -> { try { Exporter.INSTANCE.resumePending(getContext()); } catch (Exception ignored) {} });
+        // Phần giao diện (WebView) bị Android tắt khi máy thiếu bộ nhớ (hay gặp khi mở Facebook, Chrome…).
+        // Mặc định Capacitor để Android tắt luôn cả app, làm mất tiếng đọc. Ở đây báo "đã xử lý":
+        // giọng đọc (Kotlin) vẫn chạy tiếp, giao diện được dựng lại (src/reader.js tự mở lại sách đang nghe).
+        try {
+            getBridge().addWebViewListener(new WebViewListener() {
+                @Override
+                public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                    boolean crashed = Build.VERSION.SDK_INT >= 26 && detail != null && detail.didCrash();
+                    exitPrefs().edit()
+                        .putLong("rgAt", System.currentTimeMillis())
+                        .putBoolean("rgCrash", crashed)
+                        .putInt("rgCount", exitPrefs().getInt("rgCount", 0) + 1)
+                        .apply();
+                    rebuildUi(view);
+                    return true;
+                }
+            });
+        } catch (Exception ignored) {}
+    }
+
+    private SharedPreferences exitPrefs() {
+        return getContext().getSharedPreferences("dochoi-exit", Context.MODE_PRIVATE);
+    }
+
+    /** Bỏ WebView đã chết và dựng lại màn hình (tạo WebView mới, nạp lại giao diện). */
+    private void rebuildUi(WebView dead) {
+        new Handler(Looper.getMainLooper()).post(() -> {
+            try {
+                if (dead != null) {
+                    if (dead.getParent() instanceof ViewGroup) ((ViewGroup) dead.getParent()).removeView(dead);
+                    dead.destroy();
+                }
+            } catch (Exception ignored) {}
+            try {
+                if (getActivity() != null && !getActivity().isFinishing()) getActivity().recreate();
+            } catch (Exception e) {
+                try { if (getActivity() != null) getActivity().finish(); } catch (Exception ignored) {}
+            }
+        });
     }
 
     /* ---------------- Giao diện ẩn / hiện: bớt sự kiện gửi sang WebView để tiết kiệm pin ---------------- */
@@ -294,6 +345,66 @@ public class SherpaTtsPlugin extends Plugin {
     @PluginMethod
     public void getState(PluginCall call) {
         call.resolve(Player.INSTANCE.stateObject());
+    }
+
+    /**
+     * Lý do app bị tắt các lần gần đây (Android 11 trở lên ghi lại), và lần cuối phần giao diện bị tắt riêng.
+     * Dùng để hiện trong hộp "Giới thiệu" (nút ⓘ) giúp biết app tự lỗi hay bị Android dọn.
+     */
+    @PluginMethod
+    public void lastExit(PluginCall call) {
+        JSObject o = new JSObject();
+        SharedPreferences ep = exitPrefs();
+        o.put("rendererAt", ep.getLong("rgAt", 0));
+        o.put("rendererCrash", ep.getBoolean("rgCrash", false));
+        o.put("rendererCount", ep.getInt("rgCount", 0));
+        JSArray list = new JSArray();
+        if (Build.VERSION.SDK_INT >= 30) {
+            try {
+                ActivityManager am = (ActivityManager) getContext().getSystemService(Context.ACTIVITY_SERVICE);
+                List<ApplicationExitInfo> infos = am.getHistoricalProcessExitReasons(getContext().getPackageName(), 0, 5);
+                for (ApplicationExitInfo x : infos) {
+                    JSObject e = new JSObject();
+                    e.put("at", x.getTimestamp());
+                    e.put("reason", x.getReason());
+                    e.put("label", exitLabel(x.getReason()));
+                    e.put("fault", isFault(x.getReason()));
+                    // 100 = đang mở trên màn hình, 125 = đang phát nền (có thông báo), 400 trở lên = app nền bình thường
+                    e.put("importance", x.getImportance());
+                    e.put("pssKb", x.getPss());
+                    String d = x.getDescription();
+                    if (d != null) e.put("desc", d.length() > 200 ? d.substring(0, 200) : d);
+                    list.put(e);
+                }
+            } catch (Exception ignored) {}
+        }
+        o.put("exits", list);
+        o.put("supported", Build.VERSION.SDK_INT >= 30);
+        call.resolve(o);
+    }
+
+    private static boolean isFault(int r) { return r == 4 || r == 5 || r == 6 || r == 7; }
+
+    private static String exitLabel(int r) {
+        switch (r) {
+            case 1: return "app tự thoát";
+            case 2: return "bị hệ thống dừng (tín hiệu)";
+            case 3: return "máy thiếu bộ nhớ, Android dọn app";
+            case 4: return "lỗi app (crash)";
+            case 5: return "lỗi app (crash phần native)";
+            case 6: return "app bị treo (ANR)";
+            case 7: return "lỗi khi khởi động";
+            case 8: return "đổi quyền của app";
+            case 9: return "dùng quá nhiều tài nguyên (pin/CPU)";
+            case 10: return "người dùng/hệ thống yêu cầu dừng";
+            case 11: return "người dùng buộc dừng (Force stop)";
+            case 12: return "tiến trình liên quan bị dừng";
+            case 13: return "hệ thống dọn app (lý do khác)";
+            case 14: return "app nền bị đóng băng";
+            case 15: return "gói app thay đổi";
+            case 16: return "cập nhật app";
+            default: return "không rõ (có thể do trình tiết kiệm pin)";
+        }
     }
 
     @PluginMethod

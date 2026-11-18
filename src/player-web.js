@@ -29,6 +29,7 @@ export class WebPlayer {
 
   async load(bookId, meta, prepared) { this.book = prepared; this.bookId = bookId; }
   async position() { return null; }
+  async lastExit() { return null; }
   async getState() { return { playing: this.playing, ch: this.ch, idx: this.idx, bookId: this.bookId }; }
 
   play(ch, idx) {

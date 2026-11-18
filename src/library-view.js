@@ -697,12 +697,31 @@ function aboutSheet() {
     body: `<div class="about">
       <p>Đọc sách EPUB, PDF, DOCX, TXT như trên máy đọc sách: lật trang, chỉnh cỡ chữ, lề và nền trang. Muốn nghe thì bấm nút tai nghe: giọng AI tiếng Việt chạy ngay trên điện thoại, nghe được khi tắt màn hình và không cần mạng.</p>
       <p class="hint">Ứng dụng dùng cho học tập và cá nhân.</p>
-      <p class="about-ver">${esc(versionLabel())}</p></div>`,
+      <p class="about-ver">${esc(versionLabel())}</p>
+      <p class="about-exit" id="aboutExit" hidden></p></div>`,
     actions: [
       { label: 'Cài đặt đọc', icon: 'i-book-open', run: () => app.openPanel?.('#setDrawer', 'read') },
       { label: 'Cài đặt nghe (giọng đọc)', icon: 'i-wave-st', run: () => app.openPanel?.('#setDrawer', 'listen') }
     ]
   });
+  showLastExit();
+}
+
+/** Lý do app bị tắt lần gần nhất (Android 11+ ghi lại): giúp biết app tự lỗi hay bị Android dọn. */
+async function showLastExit() {
+  const r = await app.player?.lastExit?.();
+  const el = $('#aboutExit'); if (!r || !el) return;
+  const when = t => new Date(t).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' });
+  const lines = [];
+  const x = (r.exits || [])[0];
+  if (x) {
+    const where = x.importance <= 100 ? 'đang mở trên màn hình' : x.importance <= 125 ? 'đang phát nền' : 'đang ở nền';
+    lines.push(`Lần tắt gần nhất (${when(x.at)}): <b>${esc(x.label)}</b>, lúc đó ${where}.`);
+  }
+  if (r.rendererAt && (!x || r.rendererAt > x.at - 60000))
+    lines.push(`Giao diện bị Android tắt lúc ${when(r.rendererAt)}${r.rendererCrash ? ' (lỗi)' : ' (thiếu bộ nhớ)'}, đã tự mở lại, giọng đọc vẫn chạy.`);
+  if (!lines.length) return;
+  el.innerHTML = lines.join('<br>'); el.hidden = false;
 }
 
 /* ================= Gắn sự kiện ================= */

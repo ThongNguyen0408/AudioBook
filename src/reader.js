@@ -166,6 +166,19 @@ async function openBook(id, autoplay = false) {
   } else if (mode() === 'listen' && !LS.get('tipShown', false)) { toast('Chạm vào câu bất kỳ để nghe từ chỗ đó'); LS.set('tipShown', true); }
 }
 
+/**
+ * Lúc app khởi động: nếu giọng đọc (Kotlin) vẫn đang phát, mở lại đúng cuốn đó.
+ * Gặp khi Android tắt riêng phần giao diện (WebView) lúc máy thiếu bộ nhớ rồi dựng lại,
+ * hoặc khi mở lại app từ thông báo. Sách lớn cần giao diện gửi chữ dần, nên phải nạp lại sách.
+ */
+async function restoreNowPlaying() {
+  if (!isNative || R.meta) return;
+  const st = await app.player.getState?.();
+  if (!st || !st.playing || !st.bookId) return;
+  if (!(await store.get('meta', st.bookId))) return;
+  await openBook(st.bookId);
+}
+
 function showReader() {
   closePanels();
   $('#libView').hidden = true; $('#readView').hidden = false; document.body.classList.add('reading');
@@ -419,6 +432,7 @@ function updatePreview() {
 
 /* ================= Gắn sự kiện ================= */
 export function init() {
+  app.restoreNowPlaying = restoreNowPlaying;
   Object.assign(app, {
     applyReaderStyle, openBook, closeBook, renderChapter, mark, markWord, setPlayIcon,
     goTo, goChapter, setSleep, openPanel, closePanels, syncStatusBar, setReaderMode: setMode

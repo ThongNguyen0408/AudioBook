@@ -12,7 +12,9 @@ import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.media.AudioManager
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
@@ -38,6 +40,10 @@ class PlaybackService : Service() {
     companion object {
         private const val CHANNEL = "doc_ho_playback"
         private const val NOTIF_ID = 1107
+        /** Giữ chạy nền bao lâu sau khi bị app khác giành âm thanh. */
+        private const val HOLD_MS = 5 * 60_000L
+        /** Được trả âm thanh trong khoảng này thì tự đọc tiếp. */
+        private const val RESUME_WINDOW_MS = 15 * 60_000L
         const val ACTION_TOGGLE = "vn.dochoi.tts.TOGGLE"
         const val ACTION_NEXT = "vn.dochoi.tts.NEXT"
         const val ACTION_PREV = "vn.dochoi.tts.PREV"
@@ -56,6 +62,13 @@ class PlaybackService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var focusRequest: AudioFocusRequestCompat? = null
     private var lastKey = ""
+    private val handler = Handler(Looper.getMainLooper())
+    /** Bị giành âm thanh tạm thời lúc đang đọc: được trả lại thì đọc tiếp. */
+    private var resumeOnGain = false
+    private var lostAt = 0L
+    /** Giữ dịch vụ chạy nền tới lúc này sau khi bị giành âm thanh. */
+    private var holdUntil = 0L
+    private val holdEnd = Runnable { lastKey = ""; refresh() }
 
     private val noisyReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
@@ -108,6 +121,7 @@ class PlaybackService : Service() {
 
     override fun onDestroy() {
         instance = null
+        handler.removeCallbacks(holdEnd)
         Player.onChange = null
         try { unregisterReceiver(noisyReceiver) } catch (_: Exception) {}
         abandonFocus(); releaseWake()
@@ -140,9 +154,11 @@ class PlaybackService : Service() {
         // Chỉ dựng lại thông báo khi đổi chương hoặc đổi trạng thái, không phải mỗi câu
         // Nhạc nền phát một mình (khi dừng đọc) cũng cần giữ dịch vụ chạy nền
         val active = playing || Ambient.background
+        // Vừa bị app khác giành âm thanh: giữ chạy nền thêm ít phút (không giữ CPU thức)
+        val hold = !active && System.currentTimeMillis() < holdUntil
         val art = Player.currentArtwork
         val dur = tl?.second ?: 0L
-        val key = "${Player.bookId}|${Player.ch}|$playing|$active|${System.identityHashCode(art)}|${dur / 30_000}"
+        val key = "${Player.bookId}|${Player.ch}|$playing|$active|$hold|${System.identityHashCode(art)}|${dur / 30_000}"
         if (key == lastKey) return
         lastKey = key
         val meta = MediaMetadataCompat.Builder()
@@ -158,6 +174,9 @@ class PlaybackService : Service() {
         session.setMetadata(meta.build())
         if (active) {
             requestFocus(); acquireWake()
+            startForegroundSafe()
+        } else if (hold) {
+            releaseWake()
             startForegroundSafe()
         } else {
             releaseWake()
@@ -247,14 +266,43 @@ class PlaybackService : Service() {
                     .setContentType(AudioAttributesCompat.CONTENT_TYPE_SPEECH)
                     .build()
             )
-            .setOnAudioFocusChangeListener { change ->
-                if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
-                    Player.pause(); Ambient.stopAll()
-                    if (change == AudioManager.AUDIOFOCUS_LOSS) abandonFocus()
-                }
-            }
+            .setOnAudioFocusChangeListener { change -> onFocusChange(change) }
             .build()
         if (AudioManagerCompat.requestAudioFocus(am, req) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) focusRequest = req
+    }
+
+    /**
+     * App khác giành âm thanh.
+     * - Tạm thời (video ngắn, tin nhắn thoại, cuộc gọi): dừng, khi được trả lại thì tự đọc tiếp.
+     * - Lâu dài (mở nhạc / video app khác): dừng hẳn, không tự phát.
+     * Cả hai trường hợp đều giữ dịch vụ chạy nền thêm vài phút (không giữ CPU thức) để Android
+     * không tắt app ngay lúc vừa dừng, bấm phát lại trên thông báo là đọc tiếp được.
+     */
+    private fun onFocusChange(change: Int) {
+        when (change) {
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                if (Player.playing) { resumeOnGain = true; lostAt = System.currentTimeMillis() }
+                holdForeground()
+                Player.pause(); Ambient.stopAll()
+            }
+            AudioManager.AUDIOFOCUS_LOSS -> {
+                resumeOnGain = false
+                holdForeground()
+                Player.pause(); Ambient.stopAll()
+                abandonFocus()
+            }
+            AudioManager.AUDIOFOCUS_GAIN -> {
+                val ok = resumeOnGain && System.currentTimeMillis() - lostAt < RESUME_WINDOW_MS
+                resumeOnGain = false
+                if (ok && !Player.playing) Player.play()
+            }
+        }
+    }
+
+    private fun holdForeground() {
+        holdUntil = System.currentTimeMillis() + HOLD_MS
+        handler.removeCallbacks(holdEnd)
+        handler.postDelayed(holdEnd, HOLD_MS + 500)
     }
 
     private fun abandonFocus() {

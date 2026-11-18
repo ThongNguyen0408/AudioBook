@@ -37,4 +37,5 @@ import * as reader from './reader.js';          // GIAO DIỆN
   }
   app.renderLibrary();
   app.syncStatusBar();
+  app.restoreNowPlaying?.(); // giọng đọc còn đang phát (giao diện vừa được dựng lại): mở lại sách
 })();

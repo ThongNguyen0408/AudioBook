@@ -76,6 +76,8 @@ export class NativePlayer {
     try { const r = await Sherpa.getPosition({ bookId }); return r.found ? r : null; } catch { return null; }
   }
   async getState() { try { return await Sherpa.getState(); } catch { return null; } }
+  /** Lý do app bị tắt các lần gần đây (Android 11+), hoặc null nếu bản app cũ chưa có. */
+  lastExit() { return Sherpa.lastExit().catch(() => null); }
 
   async play(ch, idx) {
     if (!this.askedPermission) {
