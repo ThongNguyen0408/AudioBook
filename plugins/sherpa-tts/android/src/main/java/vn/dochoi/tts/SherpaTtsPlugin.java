@@ -372,6 +372,7 @@ public class SherpaTtsPlugin extends Plugin {
                     // 100 = đang mở trên màn hình, 125 = đang phát nền (có thông báo), 400 trở lên = app nền bình thường
                     e.put("importance", x.getImportance());
                     e.put("pssKb", x.getPss());
+                    e.put("rssKb", x.getRss());
                     String d = x.getDescription();
                     if (d != null) e.put("desc", d.length() > 200 ? d.substring(0, 200) : d);
                     list.put(e);
@@ -380,7 +381,16 @@ public class SherpaTtsPlugin extends Plugin {
         }
         o.put("exits", list);
         o.put("supported", Build.VERSION.SDK_INT >= 30);
-        call.resolve(o);
+        // RAM app đang dùng lúc này (đo mất chừng 0,1 giây nên chạy ở luồng riêng, không chờ việc tải giọng)
+        new Thread(() -> {
+            try {
+                android.os.Debug.MemoryInfo mi = new android.os.Debug.MemoryInfo();
+                android.os.Debug.getMemoryInfo(mi);
+                o.put("nowPssKb", mi.getTotalPss());
+                o.put("voice", Player.INSTANCE.getVoiceId());
+            } catch (Throwable ignored) {}
+            call.resolve(o);
+        }, "DocHo-mem").start();
     }
 
     private static boolean isFault(int r) { return r == 4 || r == 5 || r == 6 || r == 7; }

@@ -716,8 +716,15 @@ async function showLastExit() {
   const x = (r.exits || [])[0];
   if (x) {
     const where = x.importance <= 100 ? 'đang mở trên màn hình' : x.importance <= 125 ? 'đang phát nền' : 'đang ở nền';
-    lines.push(`Lần tắt gần nhất (${when(x.at)}): <b>${esc(x.label)}</b>, lúc đó ${where}.`);
+    const mb = Math.round((x.pssKb || x.rssKb || 0) / 1024);
+    lines.push(`Lần tắt gần nhất (${when(x.at)}): <b>${esc(x.label)}</b>, lúc đó ${where}${mb ? `, app dùng ${mb} MB RAM` : ''}.`);
+    // Hai lần trước đó (ngắn gọn)
+    for (const y of (r.exits || []).slice(1, 3)) {
+      const m = Math.round((y.pssKb || y.rssKb || 0) / 1024);
+      lines.push(`${when(y.at)}: ${esc(y.label)}${m ? `, ${m} MB` : ''}.`);
+    }
   }
+  if (r.nowPssKb) lines.push(`Lúc này app đang dùng ${Math.round(r.nowPssKb / 1024)} MB RAM.`);
   if (r.rendererAt && (!x || r.rendererAt > x.at - 60000))
     lines.push(`Giao diện bị Android tắt lúc ${when(r.rendererAt)}${r.rendererCrash ? ' (lỗi)' : ' (thiếu bộ nhớ)'}, đã tự mở lại, giọng đọc vẫn chạy.`);
   if (!lines.length) return;

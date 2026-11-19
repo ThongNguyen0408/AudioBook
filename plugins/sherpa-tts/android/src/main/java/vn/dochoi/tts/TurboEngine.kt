@@ -222,22 +222,28 @@ class TurboModel(ctx: Context, dir: File, dictFile: File, val opt: TurboOpt = Tu
         tokenizer = ByteBpeTokenizer(File(dir, "tokenizer.json"))
         voices = loadVoices(ctx)
 
-        fun so(threads: Int) = OrtSession.SessionOptions().apply {
+        // Tiết kiệm RAM (app chiếm nhiều RAM thì Android hay tắt khi chạy nền):
+        // - Trọng số mô hình cấp phát thẳng, không qua vùng nhớ đệm (vùng đệm hay xin dư gấp đôi).
+        // - Mô hình chạy một lần mỗi đoạn (prefill, codec) thì không giữ vùng nhớ đệm: vùng đệm
+        //   phình theo đoạn dài nhất rồi không bao giờ trả lại. Bước giải mã chạy liên tục nên vẫn giữ cho nhanh.
+        fun so(threads: Int, arena: Boolean = true) = OrtSession.SessionOptions().apply {
             setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
             setInterOpNumThreads(1)
             setIntraOpNumThreads(threads)
+            addConfigEntry("session.use_device_allocator_for_initializers", "1")
+            if (!arena) { setCPUArenaAllocator(false); setMemoryPatternOptimization(false) }
             addConfigEntry("session.intra_op.allow_spinning", if (opt.spin) "1" else "0")
             if (opt.xnn) try { addXnnpack(mapOf("intra_op_num_threads" to threads.toString())); xnnOk = true } catch (t: Throwable) { xnnErr = t.message ?: t.javaClass.simpleName }
         }
-        fun open(name: String, threads: Int): OrtSession = try {
-            env.createSession(File(dir, name).absolutePath, so(threads))
+        fun open(name: String, threads: Int, arena: Boolean = true): OrtSession = try {
+            env.createSession(File(dir, name).absolutePath, so(threads, arena))
         } catch (t: Throwable) {
             throw IllegalStateException("Không nạp được $name: ${t.message ?: t.javaClass.simpleName}")
         }
-        sPre = open("vieneu_prefill.onnx", opt.thr)
+        sPre = open("vieneu_prefill.onnx", opt.thr, arena = false)
         sDec = open("vieneu_decode_step.onnx", opt.thr)
         sAc = open("vieneu_acoustic_cached.onnx", opt.thrAc)
-        sCodec = open("moss_audio_tokenizer_decode_full.onnx", opt.thr)
+        sCodec = open("moss_audio_tokenizer_decode_full.onnx", opt.thr, arena = false)
         decNames = sDec.outputNames.toList(); preNames = sPre.outputNames.toList(); acNames = sAc.outputNames.toList()
         par = Par(opt.par)
         g2p = SeaG2p(dictFile.absolutePath)
