@@ -613,7 +613,21 @@ function renderCatalogPage() {
     return;
   }
   const hit = items.filter(c => (!catView.g || genreOf(c) === catView.g) && haveOk(c) &&
-    (!q || fold(c.title + ' ' + (c.author || '') + ' ' + (c.translator || '') + ' ' + (c.genre || '')).includes(q)));
+    (!q || fold(c.title + ' ' + (c.author || '') + ' ' + (c.translator || '') + ' ' + (c.genre || '') + ' ' + (c.sub || '')).includes(q)));
+  // Thể loại có thư mục con (vd Trinh thám chia theo tác giả): mỗi thư mục con một mục, sách nằm ngoài để cuối
+  if (catView.g && !q && catView.sort === 'genre' && hit.some(c => c.sub)) {
+    const OTHER = 'Truyện khác';
+    const subs = new Map();
+    for (const c of hit) { const k = c.sub || OTHER; if (!subs.has(k)) subs.set(k, []); subs.get(k).push(c); }
+    const ks = [...subs.keys()].sort((a, b) => (a === OTHER) - (b === OTHER) || a.localeCompare(b, 'vi'));
+    list.className = 'cat-list';
+    list.innerHTML = ks.map(k => {
+      const l = subs.get(k).sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'vi', { numeric: true }));
+      return `<section class="sec cat-sec"><div class="sec-h"><h2>${esc(k)}</h2><span class="sec-n">${l.length} cuốn</span></div>
+        <div class="crow">${l.map(catTile).join('')}</div></section>`;
+    }).join('');
+    return;
+  }
   const vi = (a, b) => String(a || '').localeCompare(String(b || ''), 'vi');
   const by = {
     title: (a, b) => vi(a.title, b.title),
