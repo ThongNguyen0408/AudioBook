@@ -5,6 +5,11 @@ Số phiên bản hiện trong app (nút ⓘ ở Trang chủ), trong tên tệp 
 
 Cách đánh số `A.B.C`: sửa lỗi nhỏ tăng `C`, thêm tính năng tăng `B`, thay đổi lớn tăng `A`.
 
+## 1.8.0 (20/11/2026)
+
+- **Kho sách mới:** đổi sang thư mục Drive mới, bỏ các sách cũ; mục Trinh thám chia theo tác giả, tên sách không còn chữ "Copy of".
+- **Sửa lỗi mở lại sách nhảy về chương cũ:** đọc chữ (lật trang) xong thoát ra rồi vào lại, app giữ đúng chỗ vừa đọc thay vì quay về chỗ nghe trước đó. Vị trí được ghi ngay khi rời app.
+
 ## 1.7.1 (20/11/2026)
 
 - **Sửa app bị tắt khi chuyển sang app khác lúc đang nghe:**
