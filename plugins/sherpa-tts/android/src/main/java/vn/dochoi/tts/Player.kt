@@ -300,9 +300,13 @@ object Player {
 
     fun savedPosition(id: String): Pair<Int, Int>? {
         val s = prefs.getString("pos_$id", null) ?: return null
-        val p = s.split(":"); if (p.size != 2) return null
+        val p = s.split(":"); if (p.size < 2) return null
         return (p[0].toIntOrNull() ?: 0) to (p[1].toIntOrNull() ?: 0)
     }
+
+    /** Thời điểm (ms) ghi vị trí đã lưu, 0 nếu bản cũ chưa ghi. JS dùng để so với vị trí lúc đọc chữ. */
+    fun savedAt(id: String): Long =
+        prefs.getString("pos_$id", null)?.split(":")?.getOrNull(2)?.toLongOrNull() ?: 0L
 
     fun onVoiceDeleted(id: String) { main.post {
         if (voiceId == id) {
@@ -555,7 +559,7 @@ object Player {
     private fun savePos() {
         if (bookId.isEmpty()) return
         lastPosSave = SystemClock.elapsedRealtime(); lastPosCh = ch
-        prefs.edit().putString("pos_$bookId", "$ch:$idx").apply()
+        prefs.edit().putString("pos_$bookId", "$ch:$idx:${System.currentTimeMillis()}").apply()
     }
 
     private fun emitProgressJs() {

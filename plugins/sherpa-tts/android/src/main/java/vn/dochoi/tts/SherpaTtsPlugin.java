@@ -422,7 +422,7 @@ public class SherpaTtsPlugin extends Plugin {
         Pair<Integer, Integer> pos = Player.INSTANCE.savedPosition(str(call, "bookId"));
         JSObject o = new JSObject();
         o.put("found", pos != null);
-        if (pos != null) { o.put("ch", pos.getFirst()); o.put("idx", pos.getSecond()); }
+        if (pos != null) { o.put("ch", pos.getFirst()); o.put("idx", pos.getSecond()); o.put("at", Player.INSTANCE.savedAt(str(call, "bookId"))); }
         call.resolve(o);
     }
 

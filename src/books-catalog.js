@@ -6,7 +6,7 @@
 // Muốn thử giao diện trên máy tính: mở http://localhost:8000/?mock-catalog (dùng kho giả lập).
 //
 // Hợp đồng cho vùng GIAO DIỆN:
-//   app.catalog.list()            → Promise<[{ id, title, author, translator, genre, sizeBytes, coverUrl, inLibrary, bookId, format, modified }]>
+//   app.catalog.list()            → Promise<[{ id, title, author, translator, genre, sub, sizeBytes, coverUrl, inLibrary, bookId, format, modified }]>
 //   app.catalog.download(id, onProgress?) → Promise<bookId>
 //   app.catalog.refresh()         → Promise<void>
 //   app.catalog.status()          → { state: 'ok'|'loading'|'private'|'offline'|'error', message }
@@ -23,16 +23,18 @@ import {
   parseBookName, fileExt, SUPPORTED, fmtSize, confirmUrlFromHtml, sizeFromHeaders
 } from './books-drive.js';
 import { mockHttp } from './books-catalog-mock.js';
-import { SEED_FOLDER, SEED_AT, SEED_ITEMS, SEED_SKIP_FOLDERS } from './books-catalog-seed.js';
+import { SEED_FOLDER, SEED_AT, SEED_ITEMS, SEED_SKIP_FOLDERS, SEED_SHORTCUTS, OLD_SEED_FOLDERS } from './books-catalog-seed.js';
 
 export const DEFAULT_FOLDER = SEED_FOLDER;
-const MAX_DEPTH = 2;          // thư mục gốc → thể loại → thư mục con của thể loại
+const MAX_DEPTH = 2;          // thư mục gốc → thể loại → mục con của thể loại (vd thư mục theo tác giả)
 const isNative = Capacitor.isNativePlatform();
 const mock = (() => { try { return /[?&]mock-catalog\b/.test(location.search) || LS.get('catalogMock', false); } catch { return false; } })();
 
 /* ---------- Cấu hình ---------- */
 export const cfg = Object.assign({ folder: DEFAULT_FOLDER, order: 'title-author' }, LS.get('catalogCfg', {}));
 const saveCfg = () => LS.set('catalogCfg', cfg);
+// Máy còn trỏ vào thư mục kho sách cũ: chuyển sang thư mục mới (sách đã tải về tủ vẫn giữ nguyên).
+if (OLD_SEED_FOLDERS.includes(folderIdFromLink(cfg.folder))) { cfg.folder = DEFAULT_FOLDER; saveCfg(); }
 
 /* ---------- Trạng thái ---------- */
 let cache = LS.get('catalog', null);           // { folder, at, items: [...] }
@@ -82,24 +84,30 @@ async function crawl(rootId) {
   if (root.kind !== 'folder') return { kind: root.kind, status: root.status, items: [] };
   const items = [];
   const seeded = rootId === SEED_FOLDER;
-  const names = new Set();
+  const ids = new Set();
   let failed = 0;
-  const addFiles = (files, genre) => {
+  const clean = n => String(n || '').replace(/^(Copy of|Bản sao của)\s+/i, '');
+  const addFiles = (files, genre, sub) => {
     for (const f of files) {
-      const ext = fileExt(f.name, f.mime);
-      if (!SUPPORTED.includes(ext)) continue;
+      const name = clean(f.name);
+      const ext = fileExt(name, f.mime);
+      if (!SUPPORTED.includes(ext) || ids.has(f.id)) continue;
+      ids.add(f.id);
       const known = seeded && seedById.get(f.id);
-      if (known) { items.push({ ...known, modified: f.modified || known.modified }); names.add(known.genre + '/' + f.name); continue; }
-      if (/minh ho[ạa]\.pdf$/i.test(f.name)) continue;            // tập tranh minh hoạ: không có chữ để đọc
-      const g = seeded && genre === 'Konosuba PDF' ? 'Konosuba' : genre;
-      if (names.has(g + '/' + f.name)) continue;                   // bản sao nằm ở thư mục con
-      names.add(g + '/' + f.name);
-      const n = parseBookName(f.name, cfg.order);
-      items.push({ id: f.id, fileName: f.name, ext, format: ext.toUpperCase(), genre: g, modified: f.modified, ...n });
+      if (known) { items.push({ ...known, modified: f.modified || known.modified }); continue; }
+      const n = parseBookName(name, cfg.order);
+      items.push({ id: f.id, fileName: name, ext, format: ext.toUpperCase(), genre, sub, modified: f.modified, ...n });
     }
   };
-  addFiles(root.files, '');
-  const queue = root.folders.filter(f => !(seeded && SEED_SKIP_FOLDERS[f.id])).map(f => ({ ...f, genre: f.name, depth: 1 }));
+  // Lối tắt (shortcut) tới thư mục: Drive có thể hiện nó như một tệp; coi là thư mục thể loại.
+  const isShortcut = f => SEED_SHORTCUTS[f.id] || /shortcut/i.test(f.mime || '');
+  const asFolder = f => {
+    const sc = SEED_SHORTCUTS[f.id];
+    return { id: sc?.target || f.id, name: clean(sc?.name || f.name), quiet: !sc && !!f.mime };
+  };
+  addFiles(root.files.filter(f => !isShortcut(f)), '', '');
+  const top = [...root.folders, ...root.files.filter(isShortcut)].map(asFolder);
+  const queue = top.filter(f => !(seeded && SEED_SKIP_FOLDERS[f.id])).map(f => ({ ...f, genre: f.name, sub: '', depth: 1 }));
   const seen = new Set([rootId]);
   while (queue.length) {
     const f = queue.shift();
@@ -107,10 +115,11 @@ async function crawl(rootId) {
     seen.add(f.id);
     try {
       const sub = await fetchFolder(f.id);
-      if (sub.kind !== 'folder') { failed++; continue; }
-      addFiles(sub.files, f.genre);
-      if (f.depth < MAX_DEPTH) for (const s of sub.folders) queue.push({ ...s, genre: f.genre, depth: f.depth + 1 });
-    } catch (e) { failed++; console.warn('Không đọc được thư mục con', f.name, e); }
+      if (sub.kind !== 'folder') { if (!f.quiet) failed++; continue; }
+      addFiles(sub.files.filter(x => !isShortcut(x)), f.genre, f.sub);
+      if (f.depth < MAX_DEPTH) for (const s of [...sub.folders, ...sub.files.filter(isShortcut)].map(asFolder))
+        queue.push({ ...s, genre: f.genre, sub: f.sub || s.name, depth: f.depth + 1 });
+    } catch (e) { if (!f.quiet) failed++; console.warn('Không đọc được thư mục con', f.name, e); }
   }
   return { kind: 'folder', title: root.title, items, failed };
 }
@@ -128,7 +137,7 @@ async function list() {
   return (cache?.items || []).map(it => {
     const m = lib.get(it.id);
     return {
-      id: it.id, title: it.title, author: it.author || '', translator: it.translator || '', genre: it.genre || '',
+      id: it.id, title: it.title, author: it.author || '', translator: it.translator || '', genre: it.genre || '', sub: it.sub || '',
       sizeBytes: sizes[it.id] || it.size || m?.sizeBytes || null, coverUrl: m?.cover || null,
       inLibrary: !!m, bookId: m?.id || null, format: it.format, modified: it.modified || '', fileName: it.fileName,
       downloading: downloading.has(it.id)

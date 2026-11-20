@@ -148,8 +148,10 @@ async function openBook(id, autoplay = false) {
   // Bộ phát Android có thể đang phát chính cuốn này ở chế độ nền
   const st = await player.getState();
   let ch = meta.pos.ch || 0, s = meta.pos.s || 0;
+  // Vị trí Kotlin chỉ được ghi khi đang nghe; lúc đọc chữ (lật trang) chỉ meta.pos thay đổi.
+  // Chỉ lấy vị trí Kotlin khi nó mới hơn, nếu không đọc chữ xong mở lại sẽ nhảy về chỗ nghe cũ.
   const saved = await player.position(meta.id);
-  if (saved) { ch = saved.ch; s = saved.idx; }
+  if (saved && (saved.at || 0) >= (meta.pos.at || 0)) { ch = saved.ch; s = saved.idx; }
   if (st && st.bookId === meta.id && st.playing) { ch = st.ch; s = st.idx; R.playing = true; }
   else R.playing = false;
   if (R.playing) setMode('listen', false);
@@ -244,7 +246,7 @@ function mark(i, forceScroll = false, follow = true) {
 }
 function setPos(i) {
   const m = R.meta;
-  m.pos = { ch: R.ch, s: i, frac: R.cum[i] / (R.cum[R.cum.length - 1] || 1) };
+  m.pos = { ch: R.ch, s: i, frac: R.cum[i] / (R.cum[R.cum.length - 1] || 1), at: Date.now() };
   m.chTitle = R.prep[R.ch].title;
 }
 /** Bản rút gọn của mark() khi màn hình tắt: lưu vị trí + báo thống kê, không đụng tới giao diện. */
@@ -440,6 +442,8 @@ export function init() {
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => syncStatusBar());
   // Mở lại màn hình: vẽ câu đang đọc một lần (lúc tắt màn hình mark() chỉ ghi vị trí)
   document.addEventListener('visibilitychange', () => {
+    // Rời app: ghi vị trí ngay, không đợi hẹn giờ 500ms (app có thể bị tắt trước đó)
+    if (document.hidden && saveT && R.meta) { clearTimeout(saveT); saveT = null; store.put('meta', R.meta); }
     if (!document.hidden && uiStale && R.meta && R.sents[R.idx]) mark(R.idx);
   });
 
