@@ -70,10 +70,30 @@ jobs:
           cp "$APK" AudioBook.apk
           cp "$APK" "AudioBook-v$VERSION.apk"
 
+      # Artifact chỉ giữ vài ngày cho đỡ đầy dung lượng; nếu GitHub báo hết dung lượng artifact
+      # thì vẫn đi tiếp để đăng APK lên Releases (Releases không tính vào dung lượng này).
       - uses: actions/upload-artifact@v5
+        continue-on-error: true
         with:
           name: audiobook-apk-v${{ env.VERSION }}-${{ github.ref_name == 'main' && 'main' || github.sha }}
           path: AudioBook-v${{ env.VERSION }}.apk
+          retention-days: 5
+
+      # Nhánh thử nghiệm: đăng APK vào bản phát hành "thu-nghiem" (ghi đè bản trước) để tải được
+      # ngay cả khi hết dung lượng artifact.
+      - name: Cập nhật bản thử nghiệm "thu-nghiem"
+        if: github.ref != 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp AudioBook.apk AudioBook-thu-nghiem.apk
+          echo "Bản thử nghiệm từ nhánh ${GITHUB_REF_NAME}, bản dựng $GITHUB_RUN_NUMBER, commit ${GITHUB_SHA::7}. Chưa phải bản chính thức." > notes.md
+          gh release delete thu-nghiem --yes --cleanup-tag || true
+          gh release create thu-nghiem AudioBook-thu-nghiem.apk \
+            --target "$GITHUB_SHA" \
+            --title "AudioBook v$VERSION (thử nghiệm: ${GITHUB_REF_NAME})" \
+            --notes-file notes.md \
+            --prerelease
 
       # Đăng APK lên mục Releases để tải thẳng bằng điện thoại
       - name: Cập nhật bản phát hành "latest" và lưu bản theo số phiên bản
