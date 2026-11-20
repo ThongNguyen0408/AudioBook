@@ -5,6 +5,15 @@ Số phiên bản hiện trong app (nút ⓘ ở Trang chủ), trong tên tệp 
 
 Cách đánh số `A.B.C`: sửa lỗi nhỏ tăng `C`, thêm tính năng tăng `B`, thay đổi lớn tăng `A`.
 
+## 1.7.1 (20/11/2026)
+
+- **Sửa app bị tắt khi chuyển sang app khác lúc đang nghe:**
+  - Giọng Turbo dùng ít RAM hơn khi chạy nền, giảm nguy cơ Android dọn app.
+  - Khi trình hiển thị web bị dừng, app tự dựng lại giao diện thay vì tắt hẳn.
+  - Khi có cuộc gọi hoặc app khác chiếm âm thanh, app giữ tiến trình thêm 5 phút; nếu nhạc được phát lại trong 15 phút thì tự nghe tiếp.
+  - Mở lại app sẽ hiện lại sách đang nghe nếu trước đó đang phát.
+- **Hộp ⓘ:** hiện lý do lần app bị hệ thống dừng gần nhất, số MB RAM app đã dùng lúc đó và số MB đang dùng.
+
 ## 1.7.0 (18/11/2026)
 
 - **Tiết kiệm pin toàn app:**
