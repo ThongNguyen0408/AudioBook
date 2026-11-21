@@ -5,6 +5,14 @@ Số phiên bản hiện trong app (nút ⓘ ở Trang chủ), trong tên tệp 
 
 Cách đánh số `A.B.C`: sửa lỗi nhỏ tăng `C`, thêm tính năng tăng `B`, thay đổi lớn tăng `A`.
 
+## 1.8.1 (21/11/2026)
+
+- **Giữ đúng chỗ đọc bằng mắt khi nghe và đọc xen kẽ:**
+  - Dừng nghe rồi tự cuộn hoặc lật trang: app ghi lại chỗ đang xem, vào lại app không còn bị kéo về chỗ nghe trước đó.
+  - Đang nghe mà lật trang đọc trước (kể cả sang chương khác): màn hình không tự kéo về; bấm "Về chỗ đang nghe" để quay lại.
+  - Dừng nghe lúc đang đọc ở chỗ khác: chỗ đang đọc được lưu làm vị trí, nút "↩ Về chỗ vừa nghe" hiện trong 10 giây.
+- **Chế độ cuộn dọc:** mở dấu trang hay mở sách không còn làm vị trí lùi về câu đầu màn hình.
+
 ## 1.8.0 (20/11/2026)
 
 - **Kho sách mới:** đổi sang thư mục Drive mới, bỏ các sách cũ; mục Trinh thám chia theo tác giả, tên sách không còn chữ "Copy of".
