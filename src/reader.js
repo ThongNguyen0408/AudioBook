@@ -74,6 +74,7 @@ function turn(dir) {
   if (!R.prep.length) return;
   if (!isPaged()) {
     const sc = $('#scroller');
+    userScrollAt = Date.now();
     sc.scrollBy({ top: dir * sc.clientHeight * 0.9, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     return;
   }
@@ -89,8 +90,12 @@ function afterPageMove() {
   if (R.playing) {
     // Đang nghe mà tự lật đi chỗ khác: tạm thôi lật theo giọng đọc, hiện nút quay về
     userScrollAt = Date.now();
+    // Chế độ Đọc: nhớ chỗ đang đọc bằng mắt, thôi tự lật về theo giọng cho tới khi bấm "Về chỗ đang nghe"
+    if (mode() === 'read') R.away = { ch: R.ch, idx: firstSentenceOnPage(pg.page) };
     const el = R.sents[R.idx];
-    $('#followBtn').hidden = !el || pageOf(el) === pg.page;
+    $('#followBtn').hidden = !R.away && (!el || pageOf(el) === pg.page);
+    // Lật đúng tới trang giọng đang đọc: lại theo giọng như thường
+    if (R.away && R.listen && R.listen.ch === R.ch && R.sents[R.listen.idx] && pageOf(R.sents[R.listen.idx]) === pg.page) { R.away = null; $('#followBtn').hidden = true; }
   } else {
     R.idx = firstSentenceOnPage(pg.page);
     mark(R.idx, false, false);
@@ -152,6 +157,7 @@ async function openBook(id, autoplay = false) {
   // Chỉ lấy vị trí Kotlin khi nó mới hơn, nếu không đọc chữ xong mở lại sẽ nhảy về chỗ nghe cũ.
   const saved = await player.position(meta.id);
   if (saved && (saved.at || 0) >= (meta.pos.at || 0)) { ch = saved.ch; s = saved.idx; }
+  R.away = null; R.listen = null; hideBack();
   if (st && st.bookId === meta.id && st.playing) { ch = st.ch; s = st.idx; R.playing = true; }
   else R.playing = false;
   if (R.playing) setMode('listen', false);
@@ -230,7 +236,9 @@ function mark(i, forceScroll = false, follow = true) {
   if (HL) HL.clear();
   const el = R.sents[i]; if (!el) return;
   el.classList.add('on');
-  if (follow && (forceScroll || Date.now() - userScrollAt > 6000)) ensureVisible(el, forceScroll);
+  // Giọng đọc đã tới đúng chỗ đang xem: lại lật/cuộn theo giọng như thường
+  if (R.away && R.playing && onScreen(el)) R.away = null;
+  if (follow && (forceScroll || (!R.away && Date.now() - userScrollAt > 6000))) ensureVisible(el, forceScroll);
   else if (isPaged()) $('#followBtn').hidden = !R.playing || pageOf(el) === pg.page;
   $('#seek').value = i;
   $('#posLbl').textContent = `${i + 1}/${R.sents.length}`;
@@ -243,6 +251,34 @@ function mark(i, forceScroll = false, follow = true) {
   app.updateBmUI?.();
   app.onSentence?.(R.ch, i); // móc cho thống kê, ghi chú… (vùng TÍNH NĂNG SÁCH)
   clearTimeout(saveT); saveT = setTimeout(() => { store.put('meta', m); app.renderMini?.(); }, 500);
+}
+function onScreen(el) {
+  if (isPaged()) return pageOf(el) === pg.page;
+  const r = el.getBoundingClientRect(), s = $('#scroller').getBoundingClientRect();
+  return r.bottom > s.top && r.top < s.bottom;
+}
+/**
+ * Dừng nghe khi đang đọc bằng mắt ở chỗ khác (R.away): lấy chỗ đang đọc làm vị trí lưu,
+ * hiện nút "Về chỗ vừa nghe" vài giây để quay lại chỗ giọng đọc dừng.
+ */
+let backT;
+function onPaused() {
+  const a = R.away; R.away = null;
+  if (!a || !R.meta || a.ch !== R.ch || !R.sents[a.idx]) return;
+  const back = R.listen || { ch: R.meta.pos.ch, idx: R.meta.pos.s };
+  R.idx = a.idx; mark(a.idx, false, false);
+  if (back.ch === a.ch && back.idx === a.idx) return;
+  R.back = back;
+  const b = $('#followBtn');
+  b.textContent = '↩ Về chỗ vừa nghe'; b.hidden = false;
+  clearTimeout(backT); backT = setTimeout(hideBack, 10000);
+}
+function hideBack() {
+  clearTimeout(backT);
+  if (!R.back) return;
+  R.back = null;
+  const b = $('#followBtn');
+  b.textContent = mode() === 'read' ? 'Về chỗ đang nghe' : 'Về chỗ đang đọc'; b.hidden = true;
 }
 function setPos(i) {
   const m = R.meta;
@@ -257,6 +293,7 @@ function savePos(i) {
   clearTimeout(saveT); saveT = setTimeout(() => store.put('meta', m), 500);
 }
 function ensureVisible(el, instant, alignTop = false) {
+  userScrollAt = 0; // app tự cuộn/lật tới câu: không coi là người dùng cuộn
   if (isPaged()) {
     const k = pageOf(el);
     if (k !== pg.page) goPage(k, !instant);
@@ -284,20 +321,22 @@ function markWord(i, ci, cl) {
 }
 
 /* ================= Điều khiển phát ================= */
-function play() { if (R.sents.length) app.player.play(R.ch, R.idx); }
+function play() { R.away = null; hideBack(); if (R.sents.length) app.player.play(R.ch, R.idx); }
 function toggle() { R.playing ? app.player.pause() : play(); }
 function goSentence(i) {
-  i = clamp(i, 0, R.sents.length - 1);
+  i = clamp(i, 0, R.sents.length - 1); R.away = null;
   if (R.playing) app.player.play(R.ch, i); else { R.idx = i; mark(i, true); }
 }
 function goChapter(ch) {
   if (ch < 0 || ch >= R.prep.length) return;
+  R.away = null;
   renderChapter(ch, true); R.idx = 0; mark(0, true);
   if (isPaged()) goPage(0, false);
   if (R.playing) app.player.play(ch, 0);
 }
 /** Nhảy tới một câu bất kỳ (dùng cho dấu trang, ghi chú, tìm kiếm…). */
 function goTo(ch, idx) {
+  R.away = null;
   if (ch !== R.ch) renderChapter(ch, false);
   if (R.playing) app.player.play(ch, idx); else { R.idx = idx; mark(idx, true); }
 }
@@ -437,7 +476,7 @@ export function init() {
   app.restoreNowPlaying = restoreNowPlaying;
   Object.assign(app, {
     applyReaderStyle, openBook, closeBook, renderChapter, mark, markWord, setPlayIcon,
-    goTo, goChapter, setSleep, openPanel, closePanels, syncStatusBar, setReaderMode: setMode
+    goTo, goChapter, setSleep, openPanel, closePanels, syncStatusBar, setReaderMode: setMode, onPaused
   });
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => syncStatusBar());
   // Mở lại màn hình: vẽ câu đang đọc một lần (lúc tắt màn hình mark() chỉ ghi vị trí)
@@ -502,10 +541,22 @@ export function init() {
   sc.addEventListener('scroll', () => {
     if (!R.playing || Date.now() - userScrollAt > 6000) return;
     const el = R.sents[R.idx]; if (!el) return;
-    const r = el.getBoundingClientRect(), s = sc.getBoundingClientRect();
-    $('#followBtn').hidden = r.bottom > s.top && r.top < s.bottom;
+    const vis = onScreen(el);
+    $('#followBtn').hidden = vis;
+    // Chế độ Đọc dạng cuộn: nhớ chỗ đang đọc bằng mắt (xem afterPageMove)
+    if (mode() === 'read' && !isPaged()) R.away = vis ? null : { ch: R.ch, idx: firstVisibleSentence() };
   }, { passive: true });
-  $('#followBtn').addEventListener('click', () => { userScrollAt = 0; ensureVisible(R.sents[R.idx]); });
+  $('#followBtn').addEventListener('click', () => {
+    if (R.back) { const b = R.back; hideBack(); goTo(b.ch, b.idx); return; }
+    userScrollAt = 0;
+    if (R.away) {
+      R.away = null;
+      // Đã lật sang phần khác: vẽ lại phần giọng đang đọc
+      const l = R.listen;
+      if (l && l.ch !== R.ch) { renderChapter(l.ch, false); R.idx = l.idx; mark(R.idx, true); return; }
+    }
+    ensureVisible(R.sents[R.idx]);
+  });
 
   // Cài đặt hiển thị
   $('#rateIn').addEventListener('input', e => { settings.rate = +e.target.value; $('#rateOut').textContent = fmtRate(settings.rate); saveSettings();
@@ -555,7 +606,8 @@ export function init() {
     App.addListener('resume', async () => {
       if (!R.meta) return;
       const st = await app.player.getState();
-      if (!st || st.bookId !== R.meta.id) return;
+      // Đang dừng thì giữ chỗ đang đọc trên màn hình, không kéo về chỗ bộ phát dừng lần trước
+      if (!st || st.bookId !== R.meta.id || (!st.playing && !R.playing)) return;
       if (st.ch !== R.ch) renderChapter(st.ch, false);
       R.idx = st.idx; R.playing = st.playing; setPlayIcon(); relayout(); mark(R.idx, true);
     });
@@ -601,9 +653,10 @@ function readModeEvents() {
   // Cuộn dọc ở chế độ Đọc: ghi lại câu đầu tiên đang thấy làm chỗ đang đọc
   let scrollT;
   sc.addEventListener('scroll', () => {
-    if (mode() !== 'read' || isPaged() || R.playing || !R.sents.length) return;
+    // Chỉ khi người dùng tự cuộn/lật, không phải app cuộn tới một câu (dấu trang, mở sách…)
+    if (isPaged() || R.playing || !R.sents.length || Date.now() - userScrollAt > 3000) return;
     clearTimeout(scrollT);
-    scrollT = setTimeout(() => { R.idx = firstVisibleSentence(); mark(R.idx, false, false); }, 250);
+    scrollT = setTimeout(() => { if (R.playing) return; R.idx = firstVisibleSentence(); mark(R.idx, false, false); }, 250);
   }, { passive: true });
 
   // Thanh điều khiển của chế độ Đọc

@@ -11,12 +11,17 @@ export function init() {
   const handlers = {
     onProgress(ch, idx, bookId) {
       if (!R.meta || (bookId && bookId !== R.meta.id)) return;
-      if (ch !== R.ch) app.renderChapter(ch, false);
-      R.idx = idx; app.mark(idx);
+      R.listen = { ch, idx }; // chỗ giọng đang đọc (reader.js dùng khi người dùng đọc bằng mắt ở chỗ khác)
       // voice-export.js: tự xuất sẵn các chương sắp nghe (chỉ cần báo khi sang chương mới)
       if (R.playing && (ch !== lastCh || R.meta.id !== lastBook)) { lastCh = ch; lastBook = R.meta.id; app.onListenPos?.(R.meta.id, ch); }
+      if (ch !== R.ch) {
+        // Người dùng đang đọc bằng mắt ở phần khác (reader.js, R.away): không kéo màn hình về
+        if (R.away) return;
+        app.renderChapter(ch, false);
+      }
+      R.idx = idx; app.mark(idx);
     },
-    onState(playing) { R.playing = playing; app.setPlayIcon(); },
+    onState(playing) { const was = R.playing; R.playing = playing; app.setPlayIcon(); if (was && !playing) app.onPaused?.(); },
     onPrep(e) { R.tts = e; app.setPlayIcon(); app.onPrepInfo?.(e); },
     async onEnded() {
       // Bài trong hàng "Nghe sau" (books-studio.js): tự đánh dấu xong và phát bài tiếp theo
