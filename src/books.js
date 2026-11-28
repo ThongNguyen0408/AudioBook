@@ -13,6 +13,7 @@ import * as notes from './books-notes.js';
 import * as shelves from './books-shelves.js';
 import * as merge from './books-merge.js';
 import * as series from './books-series.js';
+import * as voiceNote from './books-voicenote.js';
 import { parseBookName } from './books-drive.js';
 
 /** Phần trăm đã nghe của một cuốn (0–100). */
@@ -139,6 +140,7 @@ export function init() {
   studio.init();
   merge.init();
   series.init();
+  voiceNote.init();
   // Móc mà trình đọc (vùng GIAO DIỆN) gọi: chuyển tiếp cho thống kê và sổ tay
   app.onSentence = (ch, idx) => { stats.onSentence(ch, idx); app.syncOnSentence?.(ch, idx); };
   app.onChapterRendered = ch => { notes.paint(ch); };

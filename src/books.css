@@ -197,3 +197,13 @@
 #nextVolBox{display:none}
 .next-vol{margin-top:1em}
 #readView[data-mode="read"][data-flow="page"] .next-ch.next-vol{display:flex;break-inside:avoid}
+/* Ghi chú giọng nói trên dấu trang (books-voicenote.js) */
+.bm-item .vn{grid-column:1 / -1;display:flex;align-items:center;gap:8px;min-height:0}
+.bm-item .vn:not(:has(*)){display:none}
+.vn-play{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:999px;padding:6px 12px 6px 8px;background:var(--accent-soft,var(--surface));color:var(--accent);font:600 13px var(--f-ui);cursor:pointer}
+.vn-play .ic{width:18px;height:18px}
+.vn-play.on{background:var(--accent);color:#fff}
+.vn-rec{color:var(--muted)}
+.vn-rec.on{color:#fff;background:#d33;border-radius:50%;animation:vnpulse 1.2s ease-in-out infinite}
+.vn-t{font:600 13px var(--f-ui);color:#d33;font-variant-numeric:tabular-nums}
+@keyframes vnpulse{50%{box-shadow:0 0 0 6px rgba(221,51,51,.25)}}

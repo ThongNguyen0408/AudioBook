@@ -12,6 +12,9 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Rung nhẹ khi lắc máy để thêm giờ hẹn tắt -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Ghi chú giọng nói trên dấu trang (WebView xin quyền micro qua Capacitor) -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- Hiện nút điều khiển trên thanh thông báo (Android 13+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 

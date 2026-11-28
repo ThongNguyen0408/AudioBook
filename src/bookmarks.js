@@ -22,7 +22,7 @@ function updateBmUI() {
 
 function toggleBookmark() {
   const i = bmAt(R.ch, R.idx);
-  if (i >= 0) { bms().splice(i, 1); toast('Đã bỏ dấu trang'); }
+  if (i >= 0) { app.dropVoiceNote?.(bms()[i]); bms().splice(i, 1); toast('Đã bỏ dấu trang'); }
   else {
     bms().push({ ch: R.ch, idx: R.idx, text: R.prep[R.ch].flat[R.idx] || '', at: Date.now() });
     bms().sort((a, b) => a.ch - b.ch || a.idx - b.idx);
@@ -36,8 +36,8 @@ function renderBookmarks() {
   $('#bmCount').textContent = list.length ? `(${list.length})` : '';
   $('#bmList').innerHTML = list.length ? list.map((b, i) => `<li class="bm-item">
       <button class="go" type="button" data-bm="${i}"><small>${esc(R.prep[b.ch]?.title || 'Phần ' + (b.ch + 1))} · ${new Date(b.at).toLocaleDateString('vi-VN')}</small><q>${esc(b.text)}</q></button>
-      <button class="iconbtn" type="button" data-bmdel="${i}" aria-label="Xoá dấu trang"><svg class="ic"><use href="#i-close"/></svg></button></li>`).join('')
-    : '<li class="bm-empty">Chưa có dấu trang nào. Khi nghe tới câu muốn nhớ, bấm biểu tượng dấu trang ở góc trên.</li>';
+      <button class="iconbtn" type="button" data-bmdel="${i}" aria-label="Xoá dấu trang"><svg class="ic"><use href="#i-close"/></svg></button>${app.voiceNoteBtns?.(b, i) || ''}</li>`).join('')
+    : '<li class="bm-empty">Chưa có dấu trang nào. Khi nghe tới câu muốn nhớ, bấm biểu tượng dấu trang ở góc trên. Mỗi dấu trang có thể kèm ghi chú bằng giọng nói.</li>';
 }
 
 /** Tab trong ngăn Mục lục: false = Mục lục, true = Dấu trang, 'find' = Tìm trong sách (books-search.js). */
@@ -62,6 +62,6 @@ export function init() {
     if (go) {
       const b = bms()[+go.dataset.bm]; app.closePanels();
       app.goTo(b.ch, b.idx);
-    } else if (del) { bms().splice(+del.dataset.bmdel, 1); store.put('meta', R.meta); renderBookmarks(); updateBmUI(); }
+    } else if (del) { app.dropVoiceNote?.(bms()[+del.dataset.bmdel]); bms().splice(+del.dataset.bmdel, 1); store.put('meta', R.meta); renderBookmarks(); updateBmUI(); }
   });
 }
