@@ -551,7 +551,7 @@ function catEmpty() {
 /** Đề cử: vài cuốn chưa có trong tủ, xáo theo ngày để mỗi ngày một khác. */
 function picks() {
   const day = new Date().toDateString();
-  return cat.items.filter(c => !c.inLibrary).sort((a, b) => hashStr(a.id + day) - hashStr(b.id + day)).slice(0, 6);
+  return cat.items.filter(c => !c.inLibrary && !(c.vol > 1)).sort((a, b) => hashStr(a.id + day) - hashStr(b.id + day)).slice(0, 6);
 }
 function paintCatalogRows() {
   const p = picks();
@@ -561,7 +561,7 @@ function paintCatalogRows() {
   const all = cat.items;
   // Giống trang Kho sách: hàng bìa nhỏ cuộn ngang, cuối hàng là ô "Xem tất cả"
   $('#storeRow').className = all.length ? 'crow' : 'hscroll one';
-  $('#storeRow').innerHTML = all.length ? all.slice(0, 10).map(catTile).join('') +
+  $('#storeRow').innerHTML = all.length ? collapseSeries(all).slice(0, 10).map(tileOf).join('') +
     (all.length > 3 ? `<button class="ctile ctile-more" type="button" data-go="catalog"><span class="ctile-cv"><span class="more-cv"><svg class="ic st"><use href="#i-chev"/></svg></span></span><b>Xem tất cả</b><small>${all.length} cuốn</small></button>` : '')
     : catEmpty();
   $('#secStore .sec-link').disabled = !all.length;
@@ -573,7 +573,7 @@ async function renderCatalogRows() {
   if (page === 'catalog') renderCatalogPage();
 }
 /* Trang Kho sách: ô tìm + chip thể loại; "Tất cả" xếp mỗi thể loại một kệ cuộn ngang, lọc/tìm thì ra lưới bìa. */
-const catView = { g: '', q: '', sort: LS.get('catSort', 'genre'), have: '' };
+const catView = { series: '', g: '', q: '', sort: LS.get('catSort', 'genre'), have: '' };
 const LOOSE = 'Sách lẻ';
 const genreOf = c => c.genre || LOOSE;
 const fold = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase();
@@ -581,12 +581,50 @@ function catTile(c) {
   const have = c.inLibrary && c.bookId;
   return `<article class="ctile" data-cat="${esc(c.id)}" role="button" tabindex="0">
     <span class="ctile-cv">${coverArt({ title: c.title, author: c.author, coverUrl: c.coverUrl })}${have ? '<span class="done-badge" title="Đã có trong tủ sách"><svg class="ic"><use href="#i-check"/></svg></span>' : ''}</span>
-    <b>${esc(c.title)}</b><small>${esc(c.author || genreOf(c))}</small>
+    <b>${c.vol ? `<span class="vol">Tập ${c.vol}</span> ` : ''}${esc(c.title)}</b><small>${esc(c.author || genreOf(c))}</small>
     <div class="ctile-foot">${catFoot(c)}</div>
   </article>`;
 }
+/* Bộ nhiều tập: gộp thành một ô, bấm vào để xem các tập theo thứ tự */
+const byVol = (a, b) => (a.vol || 0) - (b.vol || 0) || String(a.title).localeCompare(String(b.title), 'vi');
+function collapseSeries(list) {
+  const out = [], seen = new Map();
+  for (const c of list) {
+    if (!c.series) { out.push(c); continue; }
+    let g = seen.get(c.series);
+    if (!g) { g = { isSeries: true, id: 'series:' + c.series, series: c.series, title: c.series, author: c.author, genre: c.genre, items: [] }; seen.set(c.series, g); out.push(g); }
+    g.items.push(c);
+  }
+  return out.map(c => c.isSeries && c.items.length < 2 ? { ...c.items[0], vol: 0 } : c).map(c => (c.isSeries && c.items.sort(byVol), c));
+}
+function seriesTile(g) {
+  const have = g.items.filter(c => c.inLibrary).length, n = g.items.length;
+  return `<article class="ctile series" data-series="${esc(g.series)}" role="button" tabindex="0">
+    <span class="ctile-cv">${coverArt({ title: g.series, author: g.author })}<span class="vol-badge">${n} tập</span></span>
+    <b>${esc(g.series)}</b><small>${esc(g.author || genreOf(g))}</small>
+    <div class="ctile-foot"><button class="dl-btn${have === n ? ' have' : ''}" type="button" data-series="${esc(g.series)}">${have ? `Đã có ${have}/${n} tập` : `Xem ${n} tập`}</button></div>
+  </article>`;
+}
+const tileOf = c => c.isSeries ? seriesTile(c) : catTile(c);
+const tiles = l => collapseSeries(l).map(tileOf).join('');
+function renderSeriesPage(list, items) {
+  const l = items.filter(c => c.series === catView.series).sort(byVol);
+  const miss = l.filter(c => !c.inLibrary).length;
+  list.className = 'cat-list tiles';
+  list.innerHTML = `<div class="series-head">
+      <button type="button" class="btn sm" data-seriesback><svg class="ic st"><use href="#i-left"/></svg>Kho sách</button>
+      <h2>${esc(catView.series)}</h2><small>${esc([l[0]?.author, l.length + ' tập'].filter(Boolean).join(' · '))}</small>
+      ${miss ? `<button type="button" class="btn sm primary" data-seriesdl="${esc(catView.series)}"><svg class="ic st"><use href="#i-dl"/></svg>Tải ${miss === l.length ? 'cả bộ' : miss + ' tập còn thiếu'}</button>` : ''}
+    </div>` + l.map(catTile).join('');
+}
+async function downloadSeries(name) {
+  const l = cat.items.filter(c => c.series === name && !c.inLibrary).sort(byVol);
+  for (const c of l) { await downloadCat(c.id); }
+  if (catView.series === name) renderCatalogPage();
+}
 function renderCatalogPage() {
   const items = cat.items;
+  if (catView.series && !items.some(c => c.series === catView.series)) catView.series = '';
   $('#catCount').textContent = items.length ? items.length + ' cuốn' : '';
   const groups = new Map();
   for (const c of items) { const g = genreOf(c); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(c); }
@@ -603,12 +641,13 @@ function renderCatalogPage() {
   const q = fold(catView.q.trim());
   $('#catSort').value = catView.sort; $('#catHave').value = catView.have;
   const haveOk = c => !catView.have || (catView.have === 'have') === !!c.inLibrary;
+  if (catView.series) { renderSeriesPage(list, items); return; }
   if (!catView.g && !q && !catView.have && catView.sort === 'genre' && gs.length > 1) {
     list.className = 'cat-list';
     list.innerHTML = gs.map(g => {
       const l = groups.get(g);
       return `<section class="sec cat-sec"><div class="sec-h"><button type="button" class="sec-link" data-catg="${esc(g)}"><h2>${esc(g)}</h2><svg class="ic st"><use href="#i-chev"/></svg></button><span class="sec-n">${l.length} cuốn</span></div>
-        <div class="crow">${l.map(catTile).join('')}</div></section>`;
+        <div class="crow">${tiles(l)}</div></section>`;
     }).join('');
     return;
   }
@@ -624,7 +663,7 @@ function renderCatalogPage() {
     list.innerHTML = ks.map(k => {
       const l = subs.get(k).sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'vi', { numeric: true }));
       return `<section class="sec cat-sec"><div class="sec-h"><h2>${esc(k)}</h2><span class="sec-n">${l.length} cuốn</span></div>
-        <div class="crow">${l.map(catTile).join('')}</div></section>`;
+        <div class="crow">${tiles(l)}</div></section>`;
     }).join('');
     return;
   }
@@ -638,7 +677,7 @@ function renderCatalogPage() {
   }[catView.sort];
   if (by) hit.sort(by);
   list.className = 'cat-list tiles';
-  list.innerHTML = hit.length ? hit.map(catTile).join('')
+  list.innerHTML = hit.length ? (q ? hit.map(catTile).join('') : tiles(hit))
     : `<div class="card empty-card"><b>Không thấy cuốn nào</b><span>Thử từ khoá khác hoặc chọn “Tất cả”.</span></div>`;
 }
 const catById = id => cat.items.find(c => String(c.id) === String(id));
@@ -794,6 +833,11 @@ export function init() {
     const dl = e.target.closest('[data-catdl]');
     if (dl) { e.stopPropagation(); if (dl.tagName === 'BUTTON') downloadCat(dl.dataset.catdl); return; }
     if (e.target.closest('[data-catrefresh]')) { refreshCatalog(); return; }
+    const sdl = e.target.closest('[data-seriesdl]');
+    if (sdl) { e.stopPropagation(); sdl.disabled = true; downloadSeries(sdl.dataset.seriesdl); return; }
+    if (e.target.closest('[data-seriesback]')) { catView.series = ''; renderCatalogPage(); return; }
+    const sr = e.target.closest('[data-series]');
+    if (sr) { e.stopPropagation(); catView.series = sr.dataset.series; if (page !== 'catalog') goPage('catalog'); else renderCatalogPage(); $('#pgCatalog').scrollIntoView?.({ block: 'start' }); return; }
     const go = e.target.closest('[data-go]');
     if (go) {
       if (go.dataset.sort && app.lib) { app.lib.sort = go.dataset.sort; app.lib.f = 'all'; app.lib.q = ''; renderShelf(allBooks); }
@@ -810,12 +854,12 @@ export function init() {
     if (cc) { const c = catById(cc.dataset.cat); if (c?.inLibrary && c.bookId) app.openBook(c.bookId); else catMenu(cc.dataset.cat); }
   });
   // Kho sách: tìm và lọc thể loại
-  $('#catSearch').addEventListener('input', e => { catView.q = e.target.value; renderCatalogPage(); });
+  $('#catSearch').addEventListener('input', e => { catView.q = e.target.value; catView.series = ''; renderCatalogPage(); });
   $('#catSort').addEventListener('change', e => { catView.sort = e.target.value; LS.set('catSort', catView.sort); renderCatalogPage(); });
   $('#catHave').addEventListener('change', e => { catView.have = e.target.value; renderCatalogPage(); });
   $('#pgCatalog').addEventListener('click', e => {
     const g = e.target.closest('[data-catg]'); if (!g) return;
-    e.stopPropagation(); catView.g = g.dataset.catg; renderCatalogPage();
+    e.stopPropagation(); catView.g = g.dataset.catg; catView.series = ''; renderCatalogPage();
     $('#catChips [aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
   });
   // Thư viện: kiểu xem, chọn nhiều, kệ sách

@@ -23,6 +23,7 @@ import {
   parseBookName, fileExt, SUPPORTED, fmtSize, confirmUrlFromHtml, sizeFromHeaders
 } from './books-drive.js';
 import { mockHttp } from './books-catalog-mock.js';
+import { fixItem } from './books-catalog-fix.js';
 import { SEED_FOLDER, SEED_AT, SEED_ITEMS, SEED_SKIP_FOLDERS, SEED_SHORTCUTS, OLD_SEED_FOLDERS } from './books-catalog-seed.js';
 
 export const DEFAULT_FOLDER = SEED_FOLDER;
@@ -124,6 +125,28 @@ async function crawl(rootId) {
   return { kind: 'folder', title: root.title, items, failed };
 }
 
+/* ---------- Sửa tên sách đã tải trước đây (tên không dấu, thiếu bộ/tập) ---------- */
+async function fixLibrary() {
+  if (LS.get('catalogFixV', 0) >= 1) return;
+  let n = 0;
+  try {
+    for (const m of await store.all()) {
+      const id = m.source?.drive; if (!id) continue;
+      const f = fixItem({ id, title: m.title, author: m.author, genre: m.genre, sub: '' });
+      if (!f) continue;
+      let ch = false;
+      const plain = s => !/[^\x00-\x7F]/.test(String(s || ''));
+      if (f.title && f.title !== m.title && (plain(m.title) || /^T[aậ]p\s*\d/i.test(m.title))) { m.title = f.title; ch = true; }
+      if (f.author && f.author !== m.author && plain(m.author)) { m.author = f.author; ch = true; }
+      if (f.series && !m.series) { m.series = f.series; m.vol = f.vol || 0; ch = true; }
+      if (!m.genre && f.genre) { m.genre = f.genre; ch = true; }
+      if (ch) { await store.put('meta', m); n++; }
+    }
+    LS.set('catalogFixV', 1);
+    if (n) { app.renderLibrary?.(); changed(); }
+  } catch (e) { console.warn('Không sửa được tên sách cũ', e); }
+}
+
 /* ---------- Dữ liệu cho giao diện ---------- */
 async function libraryIndex() {
   const idx = new Map();
@@ -134,10 +157,11 @@ async function libraryIndex() {
 async function list() {
   if (!cache && canUseNetwork()) await refresh();
   const lib = await libraryIndex();
-  return (cache?.items || []).map(it => {
+  return (cache?.items || []).map(fixItem).filter(Boolean).map(it => {
     const m = lib.get(it.id);
     return {
       id: it.id, title: it.title, author: it.author || '', translator: it.translator || '', genre: it.genre || '', sub: it.sub || '',
+      series: it.series || '', vol: it.vol || 0,
       sizeBytes: sizes[it.id] || it.size || m?.sizeBytes || null, coverUrl: m?.cover || null,
       inLibrary: !!m, bookId: m?.id || null, format: it.format, modified: it.modified || '', fileName: it.fileName,
       downloading: downloading.has(it.id)
@@ -238,7 +262,9 @@ function download(id, onProgress) {
     if (!canUseNetwork()) throw new Error(NOT_NATIVE_MSG);
     const exist = (await libraryIndex()).get(id);
     if (exist) return exist.id;
-    const it = (cache?.items || []).find(x => x.id === id) || { id, fileName: id + '.epub', ext: 'epub', title: '', author: '', translator: '', genre: '' };
+    const raw = (cache?.items || []).find(x => x.id === id) || { id, fileName: id + '.epub', ext: 'epub', title: '', author: '', translator: '', genre: '' };
+    const it = fixItem(raw) || raw;
+    const fixedTitle = it.title && it.title !== raw.title;   // tên đã được sửa dấu: ưu tiên hơn tên trong tệp
     const total = sizes[id] || it.size || 0;
     onProgress?.(0, total);
     changed();
@@ -250,14 +276,15 @@ function download(id, onProgress) {
     const fromName = n => !n || n === fname.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ');
     const b = makeBook({
       ...parsed,
-      title: fromName(parsed.title) ? (it.title || parsed.title) : parsed.title,
-      author: parsed.author || it.author || ''
+      title: fixedTitle || fromName(parsed.title) ? (it.title || parsed.title) : parsed.title,
+      author: (it.author !== raw.author && it.author) || parsed.author || it.author || ''
     });
     if (!b.content.chapters.length) throw new Error(`“${b.meta.title}” không có chữ để đọc (có thể là PDF scan).`);
     Object.assign(b.meta, {
       source: { drive: id, folder: cache?.folder || folderIdFromLink(cfg.folder), file: fname },
       genre: it.genre || '', translator: it.translator || '', sizeBytes: bytes.length
     });
+    if (it.series) Object.assign(b.meta, { series: it.series, vol: it.vol || 0 });
     sizes[id] = bytes.length; LS.set('catalogSizes', sizes);
     await store.put('meta', b.meta); await store.put('content', b.content);
     app.renderLibrary?.();
@@ -334,6 +361,7 @@ export function init() {
     renderCatalog();
   });
 
+  setTimeout(fixLibrary, 1500);
   // Làm mới khi mở app (chạy nền, không chặn khởi động)
   if (canUseNetwork()) setTimeout(() => refresh(), 1200);
 }

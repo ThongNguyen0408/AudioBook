@@ -227,6 +227,16 @@ button.cover:hover{transform:translateY(-3px)}
 .sec-n{margin-left:auto;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
 #catPage.cat-list.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:22px 14px}
 #catPage.cat-list.tiles > .empty-card{grid-column:1/-1}
+/* Bộ nhiều tập */
+.series-head{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+.series-head h2{flex:1 1 100%;margin:6px 0 0;font-size:22px}
+.series-head small{flex:1;color:var(--muted)}
+.ctile.series .ctile-cv::before,.ctile.series .ctile-cv::after{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--surface-3);box-shadow:0 1px 4px rgba(0,0,0,.18);z-index:-1}
+.ctile.series .ctile-cv{isolation:isolate}
+.ctile.series .ctile-cv::before{transform:translate(5px,-5px)}
+.ctile.series .ctile-cv::after{transform:translate(10px,-10px);opacity:.6}
+.vol-badge{position:absolute;left:6px;bottom:6px;padding:2px 8px;border-radius:999px;background:rgba(0,0,0,.72);color:#fff;font-size:12px;font-weight:600;z-index:1}
+.ctile b .vol{color:var(--accent);font-weight:700}
 .ctile{flex:0 0 118px;display:flex;flex-direction:column;gap:2px;min-width:0;cursor:pointer;scroll-snap-align:start;text-align:left;animation:rise .3s ease-out backwards}
 .ctile:active .ctile-cv{transform:scale(.97)}
 .ctile-cv{position:relative;display:block;margin-bottom:7px;transition:transform .15s}
