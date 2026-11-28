@@ -5,6 +5,24 @@ Số phiên bản hiện trong app (nút ⓘ ở Trang chủ), trong tên tệp 
 
 Cách đánh số `A.B.C`: sửa lỗi nhỏ tăng `C`, thêm tính năng tăng `B`, thay đổi lớn tăng `A`.
 
+## 1.9.0 (28/11/2026)
+
+- **Kho sách gọn và dễ đọc hơn:**
+  - Tên sách và tác giả có dấu đầy đủ.
+  - Sách nhiều tập gộp thành một bộ, chạm vào để xem từng tập hoặc tải cả bộ.
+  - Sách chưa có thể loại xếp vào mục "Khác".
+- **Bộ nhiều tập:** nghe hết một tập thì app gợi ý nghe tiếp tập sau (chưa có trong tủ thì tải từ kho). Cuối sách trong trình đọc có nút "Đọc tiếp Tập …".
+- **Màn đọc:**
+  - Lần đầu mở sách có hướng dẫn các vùng chạm (lật trang trước/sau, hiện thanh điều khiển).
+  - Nút đổi chế độ có chữ "Nghe"/"Đọc" cho rõ.
+  - Bỏ nút tìm trên thanh trên cùng; tìm trong sách vẫn có ở tab "Tìm" của Mục lục.
+  - Thông báo không còn đọng lại khi rời màn đọc.
+- **Thanh "Đang nghe"** phía trên thanh tab: bìa, tên sách, chương, tiến độ và nút phát/tạm dừng ngay tại tủ sách.
+- **Tốc độ 2,5×** trong lựa chọn nhanh.
+- **Lắc máy để thêm 15 phút hẹn giờ:** trong 5 phút cuối của hẹn giờ, hoặc ngay sau khi hẹn giờ vừa dừng đọc (máy rung nhẹ để báo).
+- **Ghi chú giọng nói trên dấu trang:** trong tab Dấu trang, bấm biểu tượng micro để ghi (tối đa 2 phút), bấm nút phát để nghe lại.
+- **Widget "Nghe tiếp" trên màn hình chính:** hiện sách đang nghe, bấm để phát/tạm dừng hoặc mở lại app nghe tiếp.
+
 ## 1.8.1 (21/11/2026)
 
 - **Giữ đúng chỗ đọc bằng mắt khi nghe và đọc xen kẽ:**
