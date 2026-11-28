@@ -300,7 +300,11 @@
         <button type="button" data-go="studio"><svg class="ic st"><use href="#i-wave-st"/></svg><span>Phòng thu</span></button>
         <!-- [GIỌNG ĐỌC] bắt đầu --><button type="button" data-go="files"><svg class="ic st"><use href="#i-export"/></svg><span>Tệp nghe</span></button><!-- [GIỌNG ĐỌC] kết thúc -->
       </div>
-      <button class="mini" id="miniBtn" type="button" hidden aria-label="Mở sách đang nghe"><span class="mini-ring"><span class="mini-cover" id="miniCover"></span></span><span class="mini-state" id="miniState"></span></button>
+      <div class="nowbar" id="nowBar" hidden>
+        <button class="nb-open" id="nbOpen" type="button"><span class="nb-cv" id="nbCover"></span><span class="nb-t"><b id="nbTitle"></b><small id="nbSub"></small></span></button>
+        <button class="nb-play" id="nbPlay" type="button" aria-label="Nghe tiếp"><svg class="ic"><use href="#i-play"/></svg></button>
+        <span class="nb-prog" id="nbProg"></span>
+      </div>
     </nav>
   </section>
 
@@ -414,7 +418,7 @@
     <div class="field">
       <label for="rateIn">Tốc độ đọc <output id="rateOut">1×</output></label>
       <div class="rng"><span class="rng-end">0,5×</span><input type="range" id="rateIn" min="0.5" max="2.5" step="0.05"><span class="rng-end">2,5×</span></div>
-      <div class="qchips" id="rateChips"><button type="button" data-rate="0.75">0,75×</button><button type="button" data-rate="1">1×</button><button type="button" data-rate="1.25">1,25×</button><button type="button" data-rate="1.5">1,5×</button><button type="button" data-rate="2">2×</button></div>
+      <div class="qchips" id="rateChips"><button type="button" data-rate="0.75">0,75×</button><button type="button" data-rate="1">1×</button><button type="button" data-rate="1.25">1,25×</button><button type="button" data-rate="1.5">1,5×</button><button type="button" data-rate="2">2×</button><button type="button" data-rate="2.5">2,5×</button></div>
     </div>
     <div class="field">
       <span class="lbl">Hẹn giờ tắt</span>

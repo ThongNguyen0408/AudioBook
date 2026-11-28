@@ -495,17 +495,21 @@ function renderMini() {
   if (!$('#libView').hidden && page === 'home' && allBooks.length) {
     clearTimeout(heroT); heroT = setTimeout(() => renderHome(LIVE(allBooks)), 300);
   }
-  const m = miniBook(), btn = $('#miniBtn');
-  btn.hidden = !m; if (!m) { miniId = null; return; }
-  if (miniId !== m.id + (m.cover ? 'i' : '')) { $('#miniCover').innerHTML = coverArt(m, 'round'); miniId = m.id + (m.cover ? 'i' : ''); }
-  btn.style.setProperty('--p', pctOf(m));
+  const m = miniBook(), bar = $('#nowBar');
+  bar.hidden = !m; document.body.classList.toggle('has-nowbar', !!m);
+  if (!m) { miniId = null; return; }
+  if (miniId !== m.id + (m.cover ? 'i' : '')) { $('#nbCover').innerHTML = coverArt(m, 'round'); miniId = m.id + (m.cover ? 'i' : ''); }
   const playing = !!(R.meta && R.meta.id === m.id && R.playing);
-  btn.classList.toggle('playing', playing);
   const buf = playing && !!R.tts?.buffering && (!R.tts.bookId || R.tts.bookId === m.id);
-  btn.classList.toggle('buffering', buf);
-  $('#miniState').innerHTML = `<svg class="ic"><use href="#i-${playing ? 'pause' : 'play'}"/></svg>`;
-  btn.dataset.id = m.id;
-  btn.setAttribute('aria-label', `${playing ? 'Đang nghe' : 'Nghe tiếp'}: ${m.title}`);
+  const pct = pctOf(m);
+  $('#nbProg').style.width = pct + '%';
+  bar.classList.toggle('playing', playing); bar.classList.toggle('buffering', buf);
+  $('#nbTitle').textContent = m.title;
+  const chap = R.meta?.id === m.id ? R.prep?.[R.ch]?.title : '';
+  $('#nbSub').textContent = (playing ? (buf ? 'Đang chuẩn bị giọng…' : 'Đang nghe') : 'Nghe tiếp') + (chap ? ' · ' + chap : ` · ${Math.round(pct)}%`);
+  $('#nbPlay').innerHTML = `<svg class="ic"><use href="#i-${playing ? 'pause' : 'play'}"/></svg>`;
+  $('#nbPlay').setAttribute('aria-label', playing ? 'Tạm dừng' : 'Nghe tiếp');
+  bar.dataset.id = m.id;
 }
 
 /* ================= Kho sách trực tuyến ================= */
@@ -814,7 +818,12 @@ export function init() {
   app.onStatsChanged = () => { if (!$('#pgHome').hidden) renderChips(); };
   // Cài đặt kho sách (đường link thư mục Drive…): ngăn kéo của vùng TÍNH NĂNG SÁCH
   document.addEventListener('click', e => { if (e.target.closest('[data-catcfg]')) app.openCatalog?.(); });
-  $('#miniBtn').addEventListener('click', () => { const id = $('#miniBtn').dataset.id; if (id) app.openBook(id); });
+  $('#nbOpen').addEventListener('click', () => { const id = $('#nowBar').dataset.id; if (id) app.openBook(id); });
+  $('#nbPlay').addEventListener('click', () => {
+    const id = $('#nowBar').dataset.id; if (!id) return;
+    if (R.meta?.id === id && R.sents?.length) { app.togglePlay?.(); setTimeout(renderMini, 50); }
+    else app.openBook(id, true);
+  });
 
   // Phòng thu: biểu mẫu và hàng "Nghe sau" do books-studio.js xử lý. Nút trong Cài đặt mở từ điển cách đọc.
   $('#vdGo')?.addEventListener('click', () => {

@@ -264,15 +264,6 @@ button.cover:hover{transform:translateY(-3px)}
 @media (max-width:420px){.navpill{gap:0;padding:4px}.navpill button{font-size:10.5px;padding:0;letter-spacing:-.01em}.navpill button .ic{width:21px;height:21px}.tabbar{gap:8px}}
 @media (max-width:340px){.navpill button{font-size:9.5px}}
 .navpill button[aria-current]{background:var(--surface-3);color:var(--fg)}
-.mini{position:relative;width:var(--nav-h);height:var(--nav-h);border-radius:50%;border:1px solid var(--line);padding:4px;background:var(--nav-bg);flex:none;pointer-events:auto;box-shadow:var(--shadow);
-  backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
-.mini-ring{display:block;width:100%;height:100%;border-radius:50%;padding:3px;background:conic-gradient(var(--accent) calc(var(--p,0) * 1%),var(--surface-3) 0)}
-.mini-cover{display:block;width:100%;height:100%;border-radius:50%;overflow:hidden;border:2px solid var(--nav-bg);background:var(--surface-2)}
-.mini-state{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:rgba(0,0,0,.55);color:#fff;backdrop-filter:blur(4px)}
-.mini-state .ic{width:14px;height:14px}
-/* Tiết kiệm pin: không xoay bìa / nhấp nháy liên tục khi đang phát (nằm dưới lớp làm mờ nên phải vẽ lại mỗi khung hình).
-   Vòng tiến độ đổi màu nhấn là đủ báo đang phát. */
-.mini.playing{border-color:var(--accent)}
 
 /* ---------- Trình đọc ---------- */
 #readView{position:relative;height:100%;display:flex;flex-direction:column;background:var(--rbg);color:var(--rfg);
@@ -717,9 +708,7 @@ body.selecting .tabbar{display:none}
 .play.buffering{position:relative}
 .play.buffering::after{content:"";position:absolute;inset:-5px;border-radius:50%;border:3px solid var(--accent);border-right-color:transparent;border-bottom-color:transparent;animation:spin .9s linear infinite}
 .listen-btn .spin{width:16px;height:16px}
-.mini.buffering .mini-ring{background:conic-gradient(var(--accent) 0 25%,var(--surface-3) 0);animation:spin .9s linear infinite}
-.mini.buffering .mini-cover .cover{animation:none}
-@media (prefers-reduced-motion:reduce){.spin,.play.buffering::after,.mini.buffering .mini-ring{animation:spin 1.6s linear infinite!important}}
+@media (prefers-reduced-motion:reduce){.spin,.play.buffering::after{animation:spin 1.6s linear infinite!important}}
 /* Màn hình hẹp / chữ hệ thống cỡ lớn: tên app nhỏ lại, nút sáng/tối gọn hơn, không đè lên nhau */
 #pgHome .brand h1{font-size:clamp(24px,8.6vw,32px);white-space:nowrap}
 /* Hẹp: nút sáng/tối chỉ còn một nút (giao diện kia), bấm là đổi */
@@ -743,3 +732,29 @@ body.selecting .tabbar{display:none}
 .tg-zone small{font-size:12px;opacity:.8}
 .tg-ok{position:absolute;left:0;right:0;bottom:calc(40px + var(--safe-b));text-align:center;margin:0;font-size:14px;font-weight:600}
 @keyframes fade{from{opacity:0}}
+
+/* Thanh đang nghe: nằm trên thanh điều hướng, thấy ngay tên sách và nút dừng */
+.tabbar{flex-wrap:wrap}
+.nowbar{order:-1;flex:0 0 100%;position:relative;display:flex;align-items:center;gap:6px;height:56px;padding:6px 6px 6px 7px;border-radius:18px;overflow:hidden;
+  background:var(--nav-bg);border:1px solid var(--line);box-shadow:var(--shadow);pointer-events:auto;backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4)}
+.nowbar[hidden]{display:none}
+.nb-open{flex:1;min-width:0;display:flex;align-items:center;gap:10px;border:0;background:none;padding:0;text-align:left;color:var(--fg)}
+.nb-cv{width:42px;height:42px;border-radius:10px;overflow:hidden;flex:none;background:var(--surface-2)}
+.nb-cv .cover{width:100%;height:100%}
+.nb-t{min-width:0;display:flex;flex-direction:column;gap:2px}
+.nb-t b,.nb-t small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nb-t b{font-size:14px}
+.nb-t small{font-size:12px;color:var(--muted)}
+.nowbar.playing .nb-t small{color:var(--accent)}
+.nb-play{width:42px;height:42px;border-radius:50%;border:0;display:grid;place-items:center;background:var(--accent);color:#fff;flex:none}
+.nb-play .ic{width:20px;height:20px}
+.nowbar.buffering .nb-play{animation:pulse 1s ease-in-out infinite alternate}
+@keyframes pulse{to{opacity:.55}}
+.nb-prog{position:absolute;left:0;bottom:0;height:3px;background:var(--accent);width:0;transition:width .4s}
+.tabbar .navpill{flex:1 1 100%}
+.tabbar{row-gap:8px}
+body.has-nowbar .pages{padding-bottom:calc(var(--nav-h) + 104px + var(--safe-b))}
+body.has-nowbar .tabbar::before{height:calc(var(--nav-h) + 104px + var(--safe-b))}
+body.has-nowbar .toast{bottom:calc(var(--nav-h) + 90px + var(--safe-b))}
+body.reading.has-nowbar .toast{bottom:calc(160px + var(--safe-b))}
+#rateChips{flex-wrap:nowrap;gap:6px}#rateChips button{flex:1 1 0;min-width:0;padding-left:0;padding-right:0}

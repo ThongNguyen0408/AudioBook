@@ -481,6 +481,7 @@ function updatePreview() {
 /* ================= Gắn sự kiện ================= */
 export function init() {
   app.restoreNowPlaying = restoreNowPlaying;
+  app.togglePlay = toggle;
   Object.assign(app, {
     applyReaderStyle, openBook, closeBook, renderChapter, mark, markWord, setPlayIcon,
     goTo, goChapter, setSleep, openPanel, closePanels, syncStatusBar, setReaderMode: setMode, onPaused
