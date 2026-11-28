@@ -120,7 +120,15 @@ public class SherpaTtsPlugin extends Plugin {
     /* ---------------- Nhận "Chia sẻ" từ app khác ---------------- */
     private String sharedText = null, sharedSubject = null;
 
+    private String widgetBook = null;
+
     private boolean keepShared(Intent it) {
+        // Bấm nút phát trên widget "Nghe tiếp" lúc app đã tắt (NowWidget.kt)
+        if (it != null && NowWidget.ACTION_PLAY.equals(it.getAction())) {
+            widgetBook = it.getStringExtra(NowWidget.EXTRA_BOOK);
+            it.setAction(Intent.ACTION_MAIN);
+            return widgetBook != null;
+        }
         if (it == null || !Intent.ACTION_SEND.equals(it.getAction())) return false;
         String t = it.getStringExtra(Intent.EXTRA_TEXT);
         if (t == null || t.trim().isEmpty()) return false;
@@ -137,7 +145,8 @@ public class SherpaTtsPlugin extends Plugin {
             o.put("text", sharedText);
             o.put("subject", sharedSubject == null ? "" : sharedSubject);
         }
-        sharedText = null; sharedSubject = null;
+        if (widgetBook != null) o.put("widgetBook", widgetBook);
+        sharedText = null; sharedSubject = null; widgetBook = null;
         return o;
     }
 

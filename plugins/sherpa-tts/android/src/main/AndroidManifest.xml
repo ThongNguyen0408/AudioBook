@@ -34,6 +34,18 @@
             android:name="vn.dochoi.tts.ExportService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <!-- Widget "Nghe tiếp" trên màn hình chính -->
+        <receiver
+            android:name="vn.dochoi.tts.NowWidget"
+            android:exported="false"
+            android:label="AudioBook: nghe tiếp">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/dh_widget_now" />
+        </receiver>
         <!-- Cho app khác (Zalo…) đọc tệp nghe khi bấm Chia sẻ -->
         <provider
             android:name="vn.dochoi.tts.ExportFileProvider"

@@ -102,6 +102,10 @@ class PlaybackService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Android bắt buộc gọi startForeground ngay khi dịch vụ được khởi động kiểu foreground
         startForegroundSafe()
+        // Widget cũ bấm lúc app đã bị tắt: chưa có sách nào được nạp, chỉ cập nhật widget (lần bấm sau sẽ mở app)
+        if (intent?.action == ACTION_TOGGLE && (Player.bookId.isEmpty() || Player.chapters.isEmpty())) {
+            NowWidget.update(this); stopForegroundCompat(true); stopSelf(); return START_NOT_STICKY
+        }
         when (intent?.action) {
             ACTION_TOGGLE -> Player.toggle()
             ACTION_NEXT -> Player.nextSentence()
@@ -121,6 +125,7 @@ class PlaybackService : Service() {
 
     override fun onDestroy() {
         instance = null
+        NowWidget.update(this) // nút trên widget chuyển sang "mở app"
         handler.removeCallbacks(holdEnd)
         Player.onChange = null
         try { unregisterReceiver(noisyReceiver) } catch (_: Exception) {}
@@ -133,6 +138,7 @@ class PlaybackService : Service() {
 
     fun refresh() {
         val playing = Player.playing
+        NowWidget.update(this)
         // Vị trí trong chương: để màn hình khoá / Samsung Now Bar vẽ thanh tiến độ chạy dần
         val tl = Player.timeline()
         val waiting = playing && Player.prep?.buffering == true && !Player.fromFile

@@ -195,6 +195,7 @@ object Player {
         ch = c.coerceIn(0, (chs.size - 1).coerceAtLeast(0)); idx = i
         ensureText()
         onChange?.invoke()
+        NowWidget.update(app)
     } }
 
     /** JavaScript gửi chữ của một đoạn chương (sách lớn). */

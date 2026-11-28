@@ -277,6 +277,12 @@ async function onBookEnded(id) {
 /* ================= Nhận "Chia sẻ" từ app khác ================= */
 
 async function receiveShared(s) {
+  // Nút phát trên widget "Nghe tiếp" (NowWidget.kt) lúc app đã tắt: mở lại cuốn đó và phát
+  if (s?.widgetBook) {
+    if (R.meta?.id === s.widgetBook) { if (!R.playing) app.togglePlay?.(); }
+    else if (await store.get('meta', s.widgetBook)) app.openBook(s.widgetBook, true);
+    return;
+  }
   const text = String(s?.text || '').trim();
   if (!text) return;
   const subject = norm(s.subject || '');
