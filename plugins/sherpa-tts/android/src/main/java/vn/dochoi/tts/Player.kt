@@ -61,6 +61,13 @@ object Player {
 
     private var sleepAt = 0L
     private var sleepEndOfChapter = false
+    /** Lúc hẹn giờ vừa dừng đọc (để lắc máy ngay sau đó thì đọc tiếp). */
+    private var sleptAt = 0L
+    private const val SHAKE_ADD = 15 * 60_000L
+    /** Lắc máy có tác dụng khi hẹn giờ còn dưới chừng này… */
+    private const val SHAKE_WINDOW = 5 * 60_000L
+    /** …hoặc trong chừng này sau khi hẹn giờ đã dừng đọc. */
+    private const val SHAKE_GRACE = 90_000L
 
     /** Plugin gắn vào đây để chuyển sự kiện sang JavaScript. */
     var emitter: ((String, JSObject) -> Unit)? = null
@@ -246,6 +253,7 @@ object Player {
         PlaybackService.ensureRunning(app)
         speakCurrent()
         emitState()
+        updateShake()
     } }
 
     fun pause() { main.post { pauseNow() } }
@@ -287,6 +295,42 @@ object Player {
     fun setSleep(minutes: Int, endOfChapter: Boolean) { main.post {
         sleepAt = if (minutes > 0) System.currentTimeMillis() + minutes * 60_000L else 0L
         sleepEndOfChapter = endOfChapter
+        sleptAt = 0
+        updateShake()
+    } }
+
+    /* ---------------- Lắc máy để thêm 15 phút hẹn giờ ---------------- */
+    private val shakeCheck = Runnable { updateShake() }
+
+    /** Bật cảm biến lắc chỉ trong vài phút cuối của hẹn giờ, hoặc ngay sau khi hẹn giờ vừa dừng. */
+    private fun updateShake() {
+        main.removeCallbacks(shakeCheck)
+        if (!::app.isInitialized) return
+        val now = System.currentTimeMillis()
+        val nearEnd = playing && sleepAt > 0 && sleepAt - now <= SHAKE_WINDOW
+        val justSlept = !playing && sleptAt > 0 && now - sleptAt < SHAKE_GRACE
+        ShakeExtend.update(app, nearEnd || justSlept)
+        when {
+            justSlept -> main.postDelayed(shakeCheck, SHAKE_GRACE - (now - sleptAt) + 200)
+            playing && sleepAt > 0 && !nearEnd -> main.postDelayed(shakeCheck, sleepAt - now - SHAKE_WINDOW + 200)
+        }
+    }
+
+    /** Hẹn giờ hết: dừng đọc, báo giao diện, mở cửa sổ ngắn cho phép lắc để nghe tiếp. */
+    private fun sleepFired() {
+        sleepAt = 0; sleepEndOfChapter = false; sleptAt = System.currentTimeMillis()
+        pauseNow(); emit("sleep", JSObject())
+        updateShake()
+    }
+
+    fun onShake() { main.post {
+        val now = System.currentTimeMillis()
+        if (playing && sleepAt > 0 && sleepAt - now <= SHAKE_WINDOW) sleepAt += SHAKE_ADD
+        else if (!playing && sleptAt > 0 && now - sleptAt < SHAKE_GRACE) { sleptAt = 0; sleepAt = now + SHAKE_ADD; play() }
+        else return@post
+        ShakeExtend.buzz(app)
+        emit("sleepExtend", JSObject().put("left", sleepAt - now))
+        updateShake()
     } }
 
     fun preview(text: String) { main.post {
@@ -330,6 +374,7 @@ object Player {
         main.removeCallbacks(ticker)
         emitState()
         planPaused()
+        updateShake()
     }
 
     /**
@@ -399,7 +444,7 @@ object Player {
     private fun speakCurrent() {
         if (!playing) return
         if (sleepAt in 1..System.currentTimeMillis()) {
-            sleepAt = 0; pauseNow(); emit("sleep", JSObject()); return
+            sleepFired(); return
         }
         var sents = chapters[ch].sentences ?: return waitForText()
         while (idx >= sents.size) {
@@ -409,8 +454,7 @@ object Player {
             }
             ch++; idx = 0
             if (sleepEndOfChapter) {
-                sleepEndOfChapter = false
-                emitProgress(); pauseNow(); emit("sleep", JSObject()); return
+                emitProgress(); sleepFired(); return
             }
             sents = chapters[ch].sentences ?: return waitForText()
         }
@@ -508,7 +552,7 @@ object Player {
             val fa = fileAudio ?: return
             if (!playing) return
             if (sleepAt in 1..System.currentTimeMillis()) {
-                sleepAt = 0; pauseNow(); emit("sleep", JSObject()); return
+                sleepFired(); return
             }
             val pos = try { p.currentPosition } catch (_: Exception) { return }
             var i = idx

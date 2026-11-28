@@ -10,6 +10,8 @@
     <!-- Xuất sách thành tệp nghe chạy nền -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Rung nhẹ khi lắc máy để thêm giờ hẹn tắt -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Hiện nút điều khiển trên thanh thông báo (Android 13+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 

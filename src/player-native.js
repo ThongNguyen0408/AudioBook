@@ -20,6 +20,8 @@ export class NativePlayer {
     Sherpa.addListener('state', e => h.onState(e.playing));
     Sherpa.addListener('ended', () => h.onEnded());
     Sherpa.addListener('sleep', () => h.onSleep());
+    // Lắc máy lúc hẹn giờ sắp hết (hoặc vừa dừng): Kotlin cộng thêm 15 phút
+    Sherpa.addListener('sleepExtend', e => h.onSleepExtend?.(e.left));
     Sherpa.addListener('error', e => h.onError(e.message));
     Sherpa.addListener('downloadProgress', e => h.onDownload?.(e));
     // Giọng AI đang tạo: buffering = đang chờ (không có tiếng); ready/total = số câu đã tạo trước

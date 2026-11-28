@@ -28,7 +28,8 @@ export function init() {
       if (await app.onBookEnded?.(R.meta?.id)) return;
       toast('Bạn đã nghe hết cuốn sách.');
     },
-    onSleep() { app.setSleep(null, false); toast('Hẹn giờ: đã tạm dừng'); },
+    onSleep() { app.setSleep(null, false); toast(isNative ? 'Hẹn giờ: đã tạm dừng. Lắc máy để nghe thêm 15 phút' : 'Hẹn giờ: đã tạm dừng'); },
+    onSleepExtend(left) { app.setSleep(left / 60000, false); toast('Đã thêm 15 phút hẹn giờ'); },
     onError(msg) { toast(msg || 'Có lỗi khi đọc', true); },
     onWord(idx, ci, cl) { app.markWord(idx, ci, cl); },
     onDownload(e) { app.updateDownload?.(e); },
