@@ -193,3 +193,7 @@
 #syncNow{justify-self:start}
 .sync-q{margin:0 6px 8px;font-size:14px}
 .sync-quote{margin:0 6px 12px;padding:8px 12px;border-left:3px solid var(--accent);background:var(--surface-2);border-radius:8px;font-size:13.5px;color:var(--muted)}
+/* Tập tiếp theo (books-series.js) */
+#nextVolBox{display:none}
+.next-vol{margin-top:1em}
+#readView[data-mode="read"][data-flow="page"] .next-ch.next-vol{display:flex;break-inside:avoid}

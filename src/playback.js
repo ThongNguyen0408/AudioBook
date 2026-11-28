@@ -26,6 +26,8 @@ export function init() {
     async onEnded() {
       // Bài trong hàng "Nghe sau" (books-studio.js): tự đánh dấu xong và phát bài tiếp theo
       if (await app.onBookEnded?.(R.meta?.id)) return;
+      // Sách nhiều tập (books-series.js): gợi ý tập kế tiếp
+      if (await app.onSeriesEnded?.(R.meta)) return;
       toast('Bạn đã nghe hết cuốn sách.');
     },
     onSleep() { app.setSleep(null, false); toast(isNative ? 'Hẹn giờ: đã tạm dừng. Lắc máy để nghe thêm 15 phút' : 'Hẹn giờ: đã tạm dừng'); },

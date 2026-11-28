@@ -218,7 +218,7 @@ function renderChapter(ch, scrollTop = true) {
   for (const para of p.paras) html += '<p>' + para.map(s => `<span class="s" data-i="${k++}">${esc(s)}</span>`).join(' ') + '</p>';
   html += ch < n - 1
     ? `<button class="next-ch" type="button" id="nextChBtn"><span><small>Phần tiếp theo</small>${esc(R.prep[ch + 1].title)}</span><svg class="ic"><use href="#i-next"/></svg></button>`
-    : `<p class="ch-num" style="text-align:center;margin-top:3em">Hết sách</p>`;
+    : `<p class="ch-num" style="text-align:center;margin-top:3em">Hết sách</p><div id="nextVolBox"></div>`;
   $('#text').innerHTML = html;
   R.sents = [...$('#text').querySelectorAll('.s')];
   R.cum = []; let acc = 0;
@@ -228,6 +228,10 @@ function renderChapter(ch, scrollTop = true) {
   $('#seek').max = Math.max(0, R.sents.length - 1);
   $('#chPrev').disabled = ch === 0; $('#chNext').disabled = ch >= n - 1;
   if (scrollTop) $('#scroller').scrollTop = 0;
+  // Sách nhiều tập: nút "Tập tiếp" ở cuối (books-series.js), điền sau nên phải dàn trang lại
+  if (ch >= n - 1) app.fillNextVolume?.($('#nextVolBox'), R.meta)?.then(ok => {
+    if (ok && isPaged() && R.ch === ch) { const p0 = pg.page; layout(); goPage(Math.min(p0, pg.pages - 1), false); }
+  });
   app.onChapterRendered?.(ch); // để vùng TÍNH NĂNG SÁCH tô lại ghi chú/đánh dấu nếu cần
   if (isPaged()) { pg.page = 0; layout(); }
 }
