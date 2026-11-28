@@ -309,9 +309,8 @@
     <div class="r-top">
       <button class="iconbtn" id="backBtn" type="button" aria-label="Về tủ sách"><svg class="ic"><use href="#i-left"/></svg></button>
       <div class="r-titles"><b id="rBook"></b><span id="rChap"></span></div>
-      <button class="iconbtn" id="modeBtn" type="button" aria-label="Nghe sách này"><svg class="ic st"><use href="#i-headphones"/></svg></button>
+      <button class="modebtn" id="modeBtn" type="button" aria-label="Chuyển sang chế độ nghe"><svg class="ic st"><use href="#i-headphones"/></svg><span>Nghe</span></button>
       <button class="iconbtn" id="bmBtn" type="button" aria-label="Đánh dấu câu này" aria-pressed="false"><svg class="ic"><use href="#i-bookmark"/></svg></button>
-      <!-- [TÍNH NĂNG SÁCH] bắt đầu --><button class="iconbtn" id="findBtn" type="button" aria-label="Tìm trong sách"><svg class="ic"><use href="#i-search"/></svg></button><!-- [TÍNH NĂNG SÁCH] kết thúc -->
       <button class="iconbtn" id="tocBtn" type="button" aria-label="Mục lục"><svg class="ic"><use href="#i-list"/></svg></button>
       <button class="iconbtn" id="setBtn" type="button" aria-label="Cài đặt đọc"><svg class="ic"><use href="#i-tune"/></svg></button>
     </div>
@@ -514,6 +513,12 @@
 <div class="dropzone" id="dropzone" hidden><div>Thả tệp để thêm vào tủ sách</div></div>
 <div class="status" id="status" hidden><span class="spin"></span><span id="statusTxt"></span></div>
 <div class="toast" id="toast" hidden></div>
+<div class="tap-guide" id="tapGuide" hidden role="dialog" aria-label="Cách lật trang">
+  <div class="tg-zone"><svg class="ic"><use href="#i-left"/></svg><b>Trang trước</b><small>Chạm cạnh trái</small></div>
+  <div class="tg-zone mid"><svg class="ic"><use href="#i-list"/></svg><b>Hiện menu</b><small>Chạm giữa trang</small></div>
+  <div class="tg-zone"><svg class="ic st"><use href="#i-chev"/></svg><b>Trang sau</b><small>Chạm cạnh phải</small></div>
+  <p class="tg-ok">Chạm vào đâu cũng được để bắt đầu đọc</p>
+</div>
 
 <!-- [TÍNH NĂNG SÁCH] bắt đầu: ngăn kéo kho sách online, sổ tay, hộp thoại ghi chú, mục tiêu nghe -->
 <aside class="drawer" id="catDrawer" hidden aria-label="Kho sách online">

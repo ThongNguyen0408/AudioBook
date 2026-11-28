@@ -10,7 +10,7 @@
 import { App } from '@capacitor/app';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { app, R, settings, saveSettings, fmtRate } from './core.js';
-import { $, toast, showStatus, hideStatus } from './ui.js';
+import { $, toast, hideToast, showStatus, hideStatus } from './ui.js';
 import { esc, clamp, prepareChapter } from './text.js';
 import { store, LS } from './store.js';
 import { isNative } from './player-native.js';
@@ -43,7 +43,7 @@ function setMode(m, remember = true) {
   v.dataset.mode = m;
   if (remember) { settings.mode = m; LS.set('settings', settings); }
   const b = $('#modeBtn');
-  b.innerHTML = `<svg class="ic st"><use href="#i-${m === 'read' ? 'headphones' : 'book-open'}"/></svg>`;
+  b.innerHTML = `<svg class="ic st"><use href="#i-${m === 'read' ? 'headphones' : 'book-open'}"/></svg><span>${m === 'read' ? 'Nghe' : 'Đọc'}</span>`;
   b.setAttribute('aria-label', m === 'read' ? 'Chuyển sang chế độ nghe' : 'Chuyển sang chế độ đọc');
   b.title = b.getAttribute('aria-label');
   setChrome(m === 'listen');
@@ -169,7 +169,7 @@ async function openBook(id, autoplay = false) {
 
   if (autoplay && !R.playing) play();
   else if (mode() === 'read' && !LS.get('readTipShown', false)) {
-    toast('Chạm cạnh phải/trái để lật trang, chạm giữa trang để hiện menu');
+    showTapGuide();
     LS.set('readTipShown', true);
   } else if (mode() === 'listen' && !LS.get('tipShown', false)) { toast('Chạm vào câu bất kỳ để nghe từ chỗ đó'); LS.set('tipShown', true); }
 }
@@ -193,9 +193,16 @@ function showReader() {
   syncStatusBar();
 }
 
+/** Lần đầu đọc: phủ một lớp chỉ rõ ba vùng chạm, chạm một lần là tắt. */
+function showTapGuide() {
+  const g = $('#tapGuide'); g.hidden = false;
+  const off = () => { g.hidden = true; };
+  g.addEventListener('click', off, { once: true });
+}
+
 /** Thu nhỏ trình đọc về trang chính. Sách vẫn nạp sẵn và tiếp tục phát (nút nghe nhanh ở thanh dưới mở lại). */
 function closeBook() {
-  closePanels();
+  closePanels(); hideToast(); $('#tapGuide').hidden = true;
   $('#readView').hidden = true; $('#libView').hidden = false; document.body.classList.remove('reading');
   app.renderLibrary(); syncStatusBar();
 }
@@ -623,7 +630,6 @@ function readModeEvents() {
     const m = mode() === 'read' ? 'listen' : 'read';
     setMode(m);
     if (m === 'listen' && R.sents[R.idx]) { userScrollAt = 0; mark(R.idx, true); }
-    toast(m === 'read' ? 'Chế độ đọc' : 'Chế độ nghe');
   });
 
   // Chạm: cạnh trái lùi trang, cạnh phải sang trang, giữa trang hiện/ẩn menu (giống máy đọc sách)

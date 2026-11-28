@@ -4,7 +4,7 @@
 // Kho sách trực tuyến lấy qua app.catalog (vùng TÍNH NĂNG SÁCH), thống kê qua app.stats, sổ tay qua app.openNotebook.
 
 import { app, R, APP_NAME, versionLabel } from './core.js';
-import { $, toast, sheet, closeSheet, initSheet, fmtSize, ago } from './ui.js';
+import { $, toast, hideToast, sheet, closeSheet, initSheet, fmtSize, ago } from './ui.js';
 import { esc } from './text.js';
 import { store, LS } from './store.js';
 
@@ -95,6 +95,7 @@ let page = 'home';
 function goPage(name) {
   if (!PAGES.includes(name)) return;
   if ($('#libView').hidden) app.closeBook?.();
+  if (name !== page) hideToast();
   scrollMem[page] = window.scrollY;
   page = name;
   for (const p of PAGES) $(PAGE_EL[p]).hidden = p !== name;

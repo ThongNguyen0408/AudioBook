@@ -725,3 +725,21 @@ body.selecting .tabbar{display:none}
 /* Hẹp: nút sáng/tối chỉ còn một nút (giao diện kia), bấm là đổi */
 @media (max-width:360px){#pgHome .theme-pill{padding:2px}#pgHome .theme-pill button{width:34px;height:34px}
   #pgHome .theme-pill button[aria-pressed="true"]{display:none}#pgHome .round-btn{width:40px;height:40px}#pgHome .top-r{gap:6px}}
+
+/* Nút đổi chế độ Đọc/Nghe có chữ cho rõ */
+.modebtn{display:inline-flex;align-items:center;gap:5px;height:34px;padding:0 10px 0 8px;margin:0 2px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--fg);font:600 13px/1 inherit;font-family:inherit;flex:none;cursor:pointer}
+.modebtn .ic{width:18px;height:18px}
+.modebtn:active{transform:scale(.96)}
+
+/* Lớp hướng dẫn vùng chạm lần đầu đọc */
+.tap-guide{position:fixed;inset:0;z-index:70;display:grid;grid-template-columns:1fr 1.4fr 1fr;background:rgba(0,0,0,.8);color:#fff;animation:fade .2s ease-out}
+.tap-guide[hidden]{display:none}
+.tg-zone{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;padding:12px;border-right:1px dashed rgba(255,255,255,.45)}
+.tg-zone:last-of-type{border-right:0}
+.tg-zone.mid{background:rgba(255,255,255,.06)}
+.tg-zone .ic{width:30px;height:30px}
+.tg-zone:last-of-type .ic{transform:none}
+.tg-zone b{font-size:15px}
+.tg-zone small{font-size:12px;opacity:.8}
+.tg-ok{position:absolute;left:0;right:0;bottom:calc(40px + var(--safe-b));text-align:center;margin:0;font-size:14px;font-weight:600}
+@keyframes fade{from{opacity:0}}

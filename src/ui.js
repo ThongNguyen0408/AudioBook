@@ -9,6 +9,7 @@ export function toast(msg, err = false) {
   clearTimeout(toastT);
   toastT = setTimeout(() => { t.hidden = true; }, err ? 6000 : 3200);
 }
+export function hideToast() { clearTimeout(toastT); const t = $('#toast'); if (t) t.hidden = true; }
 export function showStatus(msg) { $('#statusTxt').textContent = msg; $('#status').hidden = false; }
 export function hideStatus() { $('#status').hidden = true; }
 
