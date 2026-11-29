@@ -7,14 +7,35 @@
     android:background="@drawable/dh_widget_bg"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingStart="18dp"
-    android:paddingEnd="8dp">
+    android:paddingStart="14dp"
+    android:paddingEnd="14dp">
+
+    <ImageView
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:background="@drawable/dh_widget_icon_bg"
+        android:importantForAccessibility="no"
+        android:padding="10dp"
+        android:src="@drawable/dh_w_ic_book" />
 
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:layout_marginEnd="8dp"
         android:layout_weight="1"
         android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/dh_w_eyebrow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="AUDIOBOOK"
+            android:textColor="#FFFF6B57"
+            android:textSize="10.5sp"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/dh_w_title"
@@ -23,8 +44,8 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="AudioBook"
-            android:textColor="#FF2A2622"
-            android:textSize="15sp"
+            android:textColor="#FFF6F1EA"
+            android:textSize="16sp"
             android:textStyle="bold" />
 
         <TextView
@@ -34,16 +55,17 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="Chạm để mở tủ sách"
-            android:textColor="#FF7A7168"
+            android:textColor="#B3F6F1EA"
             android:textSize="12.5sp" />
     </LinearLayout>
 
     <ImageButton
         android:id="@+id/dh_w_play"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
+        android:layout_width="50dp"
+        android:layout_height="50dp"
         android:background="@drawable/dh_widget_btn"
         android:contentDescription="Nghe tiếp"
-        android:scaleType="centerInside"
-        android:src="@android:drawable/ic_media_play" />
+        android:padding="13dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/dh_w_ic_play" />
 </LinearLayout>

@@ -56,13 +56,9 @@ class NowWidget : AppWidgetProvider() {
             val playing = Player.playing && live()
             val v = RemoteViews(ctx.packageName, R.layout.dh_widget_now)
             v.setTextViewText(R.id.dh_w_title, if (title.isNotEmpty()) title else "AudioBook")
-            v.setTextViewText(R.id.dh_w_sub, when {
-                title.isEmpty() -> "Chạm để mở tủ sách"
-                playing -> "Đang nghe · $sub"
-                sub.isNotEmpty() -> "Nghe tiếp · $sub"
-                else -> "Nghe tiếp"
-            })
-            v.setImageViewResource(R.id.dh_w_play, if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play)
+            v.setTextViewText(R.id.dh_w_eyebrow, if (title.isEmpty()) "AUDIOBOOK" else if (playing) "ĐANG NGHE" else "NGHE TIẾP")
+            v.setTextViewText(R.id.dh_w_sub, if (title.isEmpty()) "Chạm để mở tủ sách" else if (sub.isNotEmpty()) sub else "Chạm để nghe")
+            v.setImageViewResource(R.id.dh_w_play, if (playing) R.drawable.dh_w_ic_pause else R.drawable.dh_w_ic_play)
             v.setContentDescription(R.id.dh_w_play, if (playing) "Tạm dừng" else "Nghe tiếp")
             v.setOnClickPendingIntent(R.id.dh_w_root, openApp(ctx, null, 20))
             v.setOnClickPendingIntent(R.id.dh_w_play, when {
