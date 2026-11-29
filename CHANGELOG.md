@@ -5,6 +5,11 @@ Số phiên bản hiện trong app (nút ⓘ ở Trang chủ), trong tên tệp 
 
 Cách đánh số `A.B.C`: sửa lỗi nhỏ tăng `C`, thêm tính năng tăng `B`, thay đổi lớn tăng `A`.
 
+## 1.9.1 (29/11/2026)
+
+- Bỏ thanh "Đang nghe" nằm trên thanh điều hướng cho gọn giao diện; thẻ "Đọc tiếp / Nghe tiếp" ở đầu Trang chủ vẫn còn.
+- Làm lại widget "nghe tiếp": nền tối bo góc, biểu tượng tai nghe, nhãn trạng thái "ĐANG NGHE / NGHE TIẾP", nút phát/tạm dừng tròn màu đỏ.
+
 ## 1.9.0 (28/11/2026)
 
 - **Kho sách gọn và dễ đọc hơn:**
